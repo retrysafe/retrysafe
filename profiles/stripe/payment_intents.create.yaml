@@ -1,0 +1,73 @@
+# Stripe: create a PaymentIntent. Facts from the provider's public documentation only.
+# null means "not documented".
+schema_version: "0.2"
+provider: stripe
+operation: payment_intents.create
+trust_level: DOCUMENTED
+
+effect:
+  class: additive
+
+idempotency:
+  supported: true
+  carrier: http_header
+  field: Idempotency-Key
+  ttl: 24h
+  scope: [all POST requests]
+  mismatch_error: { status: 400, code: idempotency_error }
+  concurrent_error: { status: 409, code: null } # code not documented
+  replay_marker: { header: Idempotent-Replayed, value: "true" }
+
+reconciliation:
+  primary:
+    strategy: replay_same_key
+    deadline: ttl
+  secondary:
+    # The Events scan is a documented provider capability, not something the hardened Stripe
+    # server uses. The server deliberately does not run it: matching an event to a call by the
+    # key, or by the key and some fields, failed review for refunds, and the scan has not been
+    # exercised as a recovery path against real Stripe. Dropping it costs only recovery after the
+    # 24-hour key lifetime. A lost payment intent that cannot be replayed stays uncertain, and a
+    # person resolves it with `retrysafe ops resolve`.
+    - strategy: list_scan
+      endpoint: null # the documentation names the Events list but not its path; not documented
+      match_on: [type, created_window, request.idempotency_key]
+      lag_budget: null # not documented
+      note: Events list filtered by type and created window; the event carries the key in Event.request.idempotency_key. The key alone is not proof, because another request can use the same key. The hardened Stripe server does not use this scan.
+    # Tertiary. The Search API covers PaymentIntents by metadata[...], so this path exists here
+    # and not for refunds. The metadata must be set when the PaymentIntent is created.
+    - strategy: metadata_search
+      endpoint: null # the documentation names the Search API but not its path; not documented
+      match_on: [metadata]
+      lag_budget: 60s # the documentation says Search is not for read-after-write, lag under 1 minute
+      note: Search is not for read-after-write. Wait out the lag budget before trusting an empty result.
+  lookup_by_key_api: false # Stripe has no lookup-by-key API; the key only appears on Event.request
+  receipt_field: null # not documented
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: true
+
+compensation:
+  supported: false # no compensation operation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: provider_documentation
+  doc_urls:
+    - https://docs.stripe.com/api/idempotent_requests
+    - https://docs.stripe.com/api/errors
+    - https://docs.stripe.com/error-low-level
+    - https://docs.stripe.com/search
+    - https://docs.stripe.com/api/events/object
+  last_verified: 2026-10-07
+  fault_tested: false
+  fault_test_run: null # not yet fault-tested; becomes VERIFIED only after the M2.8 sandbox run
+
+notes:
+  - Keys are at most 255 characters.
+  - Results are cached only once the endpoint starts executing. 429, 401 and most 400 responses are not cached.
+  - A cached 500 replays as a 500 and must be treated as indeterminate.
+  - The official Stripe MCP does not list Create PaymentIntent as a supported write.

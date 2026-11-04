@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-15T00:04:02.822Z",
+  "mode": "direct",
+  "server": {
+    "name": "Example hosted server",
+    "version": "hosted",
+    "protocolVersion": "unknown",
+    "command": "mcp.example.test"
+  },
+  "verdict": "UNTESTABLE",
+  "verdictReason": "This server runs only on its provider's own machines (https://mcp.example.test/mcp). There is no local copy to start, so it cannot be pointed at a fake provider or run on an isolated network.",
+  "summary": {
+    "toolsTested": 0,
+    "toolsSkipped": 0,
+    "toolCalls": 0,
+    "scenarios": {
+      "PASS": 0,
+      "FAIL": 0,
+      "NOT_APPLICABLE": 0
+    },
+    "duplicates": 0
+  },
+  "tools": [],
+  "skippedTools": [],
+  "problems": [
+    "This server runs only on its provider's own machines (https://mcp.example.test/mcp). There is no local copy to start, so it cannot be pointed at a fake provider or run on an isolated network."
+  ]
+}

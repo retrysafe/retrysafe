@@ -1,0 +1,36 @@
+{
+  "name": "@retrysafe/demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The 60-second duplicate-charge demo. Runs against a fake Stripe, with no network.",
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "RetrySafe <hello@retrysafe.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/retrysafe/retrysafe.git"
+  },
+  "bugs": {
+    "email": "hello@retrysafe.com"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "bin": {
+    "retrysafe-demo": "./dist/bin.js"
+  },
+  "dependencies": {
+    "retrysafe": "workspace:*",
+    "@retrysafe/server-stripe": "workspace:*",
+    "@retrysafe/tester": "workspace:*"
+  }
+}

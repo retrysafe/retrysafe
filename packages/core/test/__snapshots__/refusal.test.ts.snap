@@ -1,0 +1,31 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the refusal text > F01 snapshot: an identical call is blocked (nothing was sent), record in the default place 1`] = `
+"RetrySafe did not run this action again. An earlier identical request may already have gone through, and RetrySafe cannot tell whether it did. Running it again could do the same thing twice. Nothing was sent.
+
+To go ahead, first check with the provider whether the earlier one happened (operation 01KTESTOPERATIONID0000000000). Then record what you found by running one of these:
+
+  It happened:       retrysafe ops resolve 01KTESTOPERATIONID0000000000 --confirmed --note "<describe what you checked with the provider>" --server-id retrysafe-stripe
+  It did not happen: retrysafe ops resolve 01KTESTOPERATIONID0000000000 --not-executed --note "<describe what you checked with the provider>" --server-id retrysafe-stripe
+
+Check with the provider first, then run one of these, replacing the note with what you found. Settling without checking with the provider is a guess, and a wrong guess can make the action run twice or not at all.
+
+This only updates RetrySafe's record and sends nothing. After "It did not happen", ask again and it runs once. After "It happened", asking again starts a new, separate action.
+
+Or, only if a person has checked with the provider and the earlier one did not happen, or you want this done a second time as a separate action, send it again with a new operation ID."
+`;
+
+exports[`the refusal text > F02 snapshot: the call itself was sent and got no clear answer, record in a chosen place 1`] = `
+"This action may or may not have happened. RetrySafe did not get a clear answer from the provider, so it stopped the action from running again. Running it again could do the same thing twice.
+
+To go ahead, first check with the provider whether it happened (operation 01KTESTOPERATIONID0000000000). Then record what you found by running one of these:
+
+  It happened:       retrysafe ops resolve 01KTESTOPERATIONID0000000000 --confirmed --note "<describe what you checked with the provider>" --ledger '/srv/my agent/ledger.db'
+  It did not happen: retrysafe ops resolve 01KTESTOPERATIONID0000000000 --not-executed --note "<describe what you checked with the provider>" --ledger '/srv/my agent/ledger.db'
+
+Check with the provider first, then run one of these, replacing the note with what you found. Settling without checking with the provider is a guess, and a wrong guess can make the action run twice or not at all.
+
+This only updates RetrySafe's record and sends nothing. After "It did not happen", ask again and it runs once. After "It happened", asking again starts a new, separate action.
+
+Or, only if a person has checked with the provider and it did not happen, or you want this done a second time as a separate action, send it again with a new operation ID."
+`;

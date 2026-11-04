@@ -1,0 +1,223 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RetrySafe test report",
+  "description": "The report.json written by `retrysafe test`. Format version 1.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "generatedAt",
+    "mode",
+    "server",
+    "verdict",
+    "verdictReason",
+    "summary",
+    "tools",
+    "skippedTools",
+    "problems"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "generatedAt": { "type": "string", "description": "ISO 8601 time the run started." },
+    "repository": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]{1,39}/[A-Za-z0-9_.-]{1,100}$",
+      "description": "The GitHub repository (owner/name) the run belongs to. Written only when the test ran in GitHub Actions (from GITHUB_REPOSITORY). The results store sets a server's badge only for an upload whose signed GitHub identity token names this same repository."
+    },
+    "mode": {
+      "enum": ["direct", "through-runtime"],
+      "description": "direct: the server on its own. through-runtime: the RetrySafe runtime in front of it."
+    },
+    "server": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version", "protocolVersion", "command"],
+      "properties": {
+        "name": { "type": "string", "description": "serverInfo.name from the server's initialize reply, or \"unknown\"." },
+        "version": { "type": "string", "description": "serverInfo.version, or \"unknown\"." },
+        "protocolVersion": { "type": "string", "description": "The MCP protocol version the server answered with, or \"unknown\"." },
+        "command": { "type": "string", "description": "The program name only. Arguments are never recorded; they may hold secrets." }
+      }
+    },
+    "verdict": { "$ref": "#/$defs/verdict" },
+    "verdictReason": { "type": "string" },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["toolsTested", "toolsSkipped", "toolCalls", "scenarios", "duplicates"],
+      "properties": {
+        "toolsTested": { "type": "integer", "minimum": 0 },
+        "toolsSkipped": { "type": "integer", "minimum": 0 },
+        "toolCalls": { "type": "integer", "minimum": 0, "description": "Tool calls the harness made. At most 500 per run." },
+        "scenarios": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["PASS", "FAIL", "NOT_APPLICABLE"],
+          "properties": {
+            "PASS": { "type": "integer", "minimum": 0 },
+            "FAIL": { "type": "integer", "minimum": 0 },
+            "NOT_APPLICABLE": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "duplicates": { "type": "integer", "minimum": 0, "description": "Scenarios in which more effects appeared than expected." }
+      }
+    },
+    "tools": { "type": "array", "items": { "$ref": "#/$defs/tool" } },
+    "skippedTools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "reason"],
+        "properties": { "name": { "type": "string" }, "reason": { "type": "string" } }
+      }
+    },
+    "problems": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Things that stopped the run from testing anything, in plain words."
+    }
+  },
+  "$defs": {
+    "verdict": {
+      "enum": ["SAFE", "DUPLICATES", "UNTESTABLE"],
+      "description": "SAFE: no duplicate effect in any scenario. DUPLICATES: at least one. UNTESTABLE: no mutating tools, or no way to observe the provider."
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "effectClassification",
+        "keyCarrier",
+        "claimedAnnotations",
+        "observation",
+        "verdict",
+        "verdictReason",
+        "scenarios"
+      ],
+      "properties": {
+        "name": { "type": "string" },
+        "effectClassification": { "type": "string", "description": "Always \"MUTATING / IRREVERSIBLE\" for a tested tool: annotations are untrusted, so an un-annotated or unknown tool is treated as the worst case." },
+        "keyCarrier": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "name"],
+          "properties": {
+            "kind": { "enum": ["tool_argument", "none"], "description": "tool_argument: the tool declares an argument for an idempotency key. none: it declares none." },
+            "name": { "type": ["string", "null"] }
+          }
+        },
+        "claimedAnnotations": {
+          "type": ["object", "null"],
+          "description": "What the server claims about the tool. Untrusted.",
+          "additionalProperties": false,
+          "properties": {
+            "readOnlyHint": { "type": "boolean" },
+            "destructiveHint": { "type": "boolean" },
+            "idempotentHint": { "type": "boolean" },
+            "openWorldHint": { "type": "boolean" }
+          }
+        },
+        "observation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ok", "detail"],
+          "properties": {
+            "ok": { "type": "boolean", "description": "A plain call showed up on the fake provider, so effects can be counted." },
+            "detail": { "type": "string" },
+            "writesPerAction": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "How many provider writes one plain call made. Present only when ok is true. The scenarios count whole actions: this many writes make one."
+            }
+          }
+        },
+        "verdict": { "$ref": "#/$defs/verdict" },
+        "verdictReason": { "type": "string" },
+        "scenarios": { "type": "array", "items": { "$ref": "#/$defs/scenario" } },
+        "evidence": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/evidence" },
+          "description": "Optional. Written only for a tool that reads DUPLICATES when each place is judged by behaviour (the hosted scan): one entry for each repeated write that counted, at most 20. Field names only, never a value."
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "host", "path", "count", "scenarios", "why", "toolsAtPlace", "carriedContent", "writeSignals", "bodyShape"],
+      "properties": {
+        "method": { "type": "string", "description": "The request's method, such as POST." },
+        "host": { "type": "string" },
+        "path": { "type": "string", "description": "Without the query string." },
+        "operations": { "type": "string", "description": "For a GraphQL mutation: its root fields, comma separated." },
+        "count": { "type": "integer", "minimum": 1, "description": "The most times it was sent in one scenario that repeated." },
+        "scenarios": { "type": "array", "items": { "enum": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"] }, "description": "The scenarios it repeated in." },
+        "why": {
+          "enum": ["listed", "own-path", "own-content"],
+          "description": "Why the write was judged the tool's own action. listed: a counted address only this tool wrote to. own-path: several tools wrote there, and this tool's request address was built from its call. own-content: an address on no list that only this tool wrote to, each write carrying what the call was asked to do."
+        },
+        "toolsAtPlace": { "type": "integer", "minimum": 0, "description": "How many tools' calls wrote to that place in the run." },
+        "carriedContent": { "type": ["boolean", "null"], "description": "True when every one of these writes carried a value the call was given; null when that could not be told." },
+        "writeSignals": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z-]{1,20}:[A-Za-z0-9_$.-]{1,40}$" },
+          "description": "The signs, at most 10, that the request changes something, each kind:word. tool-name, description and address: a write verb there; address:collection: a POST to an address whose last part is a plural noun; annotation: the tool's readOnlyHint false or destructiveHint true; rpc-method and graphql: a write-shaped JSON-RPC method or GraphQL mutation; sql: SQL that writes. A repeat counts only with signs from two different sources (the name, the description, the annotations, the request), and with no sign that the tool reads."
+        },
+        "bodyShape": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "fields"],
+          "properties": {
+            "kind": { "enum": ["json", "form", "graphql", "empty", "other", "unknown"] },
+            "fields": {
+              "type": "array",
+              "items": { "type": "string", "pattern": "^[A-Za-z_$][A-Za-z0-9_$.-]{0,39}$" },
+              "description": "The body's field names, sorted, at most 30: top-level keys and one level below as parent.child, form keys, or GraphQL root fields and $variables. A name that holds a value the call was given, or looks like an id, an email address or a number, is left out."
+            }
+          }
+        }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "result", "summary", "detail", "duplicate", "effects", "requests", "notes"],
+      "properties": {
+        "id": { "enum": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"] },
+        "name": { "type": "string" },
+        "result": { "enum": ["PASS", "FAIL", "NOT_APPLICABLE"] },
+        "summary": { "type": "string", "description": "One plain sentence." },
+        "detail": { "type": ["string", "null"], "description": "Short parenthetical shown in report.md." },
+        "duplicate": { "type": "boolean", "description": "More effects appeared than expected." },
+        "effects": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["observed", "expectedMin", "expectedMax"],
+          "properties": {
+            "observed": { "type": ["integer", "null"], "minimum": 0, "description": "Effects the fake provider recorded because of this scenario. null if not counted." },
+            "expectedMin": { "type": "integer", "minimum": 0 },
+            "expectedMax": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "requests": { "type": "array", "items": { "$ref": "#/$defs/request" } },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "request": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "requestId", "method", "tool", "key", "keyIn", "outcome"],
+      "properties": {
+        "n": { "type": "integer", "minimum": 1, "description": "Order within the scenario." },
+        "requestId": { "type": "integer", "description": "JSON-RPC id. A repeat is a new request with a new id." },
+        "method": { "type": "string" },
+        "tool": { "type": ["string", "null"] },
+        "key": { "type": ["string", "null"], "description": "The idempotency key the harness made up for the call. Never a real credential." },
+        "keyIn": { "type": "array", "items": { "enum": ["argument", "meta"] }, "description": "Where the call carried the key." },
+        "outcome": { "type": "string", "description": "What came of the request, in a few plain words." }
+      }
+    }
+  }
+}

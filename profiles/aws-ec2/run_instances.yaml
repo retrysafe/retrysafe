@@ -1,0 +1,59 @@
+# AWS EC2: RunInstances. Facts from the provider's public documentation only.
+# null means "not documented".
+schema_version: "0.2"
+provider: aws-ec2
+operation: run_instances
+trust_level: DOCUMENTED
+
+effect:
+  class: additive
+
+idempotency:
+  supported: true
+  carrier: request_param
+  field: ClientToken
+  ttl: null # not documented. Do not cite a TTL.
+  scope: [RunInstances]
+  mismatch_error: { status: null, code: IdempotentParameterMismatch } # status not documented
+  concurrent_error: null # not documented
+  replay_marker: null # not documented
+
+reconciliation:
+  # Replaying the same token is not safe to rely on: with no documented TTL there is no
+  # deadline after which a replay could create a second instance. So the primary path is a lookup.
+  primary:
+    strategy: lookup_by_token
+    deadline: null # no key lifetime documented, so no deadline can be derived; not documented
+    endpoint: DescribeInstances
+    match_on: [client-token]
+    lag_budget: null # eventual consistency is documented but the documentation gives no number; not documented
+    note: Just-launched instances can be briefly absent from DescribeInstances. An empty result inside the lag budget is not proof the launch failed.
+  secondary: []
+  lookup_by_key_api: true # DescribeInstances client-token filter works for instances, not uniformly for other resources
+  receipt_field: null # not documented
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: true
+
+compensation:
+  supported: false # no compensation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: provider_documentation
+  doc_urls:
+    - https://docs.aws.amazon.com/ec2/latest/devguide/ec2-api-idempotency.html
+    - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_RunInstances.html
+    - https://docs.aws.amazon.com/AWSEC2/latest/APIReference/API_DescribeInstances.html
+    - https://awslabs.github.io/mcp/servers/aws-api-mcp-server
+  last_verified: 2026-10-07
+  fault_tested: false
+  fault_test_run: null # not yet fault-tested
+
+notes:
+  - ClientToken is a request parameter, not a header. It is at most 64 ASCII characters and AWS generates one if it is omitted.
+  - The same token with the same parameters returns the original result. The same token with different parameters is a mismatch.
+  - The AWS API MCP server passes raw CLI strings, so an agent retry is a new invocation with a new random token.

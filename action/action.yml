@@ -1,0 +1,406 @@
+name: RetrySafe test
+description: >-
+  Check whether an MCP server repeats a real-world action (a charge, a refund, an email) when
+  a reply is lost and the request is sent again. Fails the step if it does.
+author: RetrySafe
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  command:
+    description: >-
+      The command that starts your MCP server over stdio, for example "node build/server.js".
+      It is split on spaces, so put arguments with spaces in a script instead. A live-looking
+      key in the command or its arguments is refused before the server starts.
+    required: true
+  tool:
+    description: Test only this tool. By default every tool that changes something is tested.
+    required: false
+    default: ""
+  args:
+    description: >-
+      Arguments for the tool, as a JSON object, for example '{"amount": 500, "currency": "usd"}'.
+      Only used together with tool. A value that looks like a live provider key anywhere in it
+      is refused before the server starts.
+    required: false
+    default: ""
+  env:
+    description: >-
+      Environment variables to give the server, one NAME=VALUE per line. Your server does not
+      get the job's environment: it gets only PATH, USER, LANG, LC_*, TZ, TMPDIR, TMP, TEMP,
+      SHELL and TERM, an empty home folder (not the runner's), plus what you list here and in
+      pass-env. A value that looks like a live provider key (Stripe sk_live_ rk_live_ pk_live_;
+      an AWS access key id next to its secret; a GitHub, Slack, GitLab, npm, DigitalOcean, Notion,
+      Sentry, Neon, Supabase or Grafana token) is refused, here and in the command and args
+      inputs. Use a test key, or point the server at a fake
+      provider.
+    required: false
+    default: ""
+  pass-env:
+    description: >-
+      Names of variables to copy from the job's environment to the server, one per line. The
+      same refusal of live-looking keys applies.
+    required: false
+    default: ""
+  http-fake:
+    description: >-
+      Watch the server through the web-API fake of a provider (stripe, resend, github,
+      kubernetes, shopify, generic) instead of the state file. Write {fake-url} in an env value
+      to give the server the fake's address, for example STRIPE_BASE_URL={fake-url}.
+    required: false
+    default: ""
+  profile:
+    description: >-
+      Effect Profiles that say where a tool takes its idempotency key, one
+      tool=file[:carrier=meta|arg:<name>|none] per line.
+    required: false
+    default: ""
+  through-runtime:
+    description: >-
+      Set to "true" to run the same checks with the RetrySafe runtime in front of your server,
+      to show the fix.
+    required: false
+    default: "false"
+  out:
+    description: Folder for report.json, report.md and badge.svg, relative to the workspace.
+    required: false
+    default: retrysafe-report
+  artifact-name:
+    description: Name of the uploaded report artifact. Change it if you run this action more than once in a workflow.
+    required: false
+    default: retrysafe-report
+  fail-on-untestable:
+    description: >-
+      Set to "true" to fail the step when the server could not be tested (no tools that change
+      anything, would not start, or no way to see what it did). By default the step passes and
+      the result is only reported.
+    required: false
+    default: "false"
+  upload:
+    description: >-
+      Set to "true" to send report.json to the RetrySafe results store, signed with this job's
+      GitHub identity token, so the result can set your server's public badge. Off by default;
+      nothing is sent unless you set it. The job needs "permissions: id-token: write". Without
+      that permission nothing is sent. The store checks the token once and does not keep it;
+      it records only the repository name, workflow ref and run id the token carries.
+    required: false
+    default: "false"
+  store-url:
+    description: >-
+      Address of the results store, used only when upload is "true". It must start with
+      https://.
+    required: false
+    default: "https://retrysafe.com"
+  audience:
+    description: >-
+      The audience to ask GitHub to put in the identity token. It must equal the audience the
+      store is configured with. Default: the origin of store-url, which is what the store uses
+      when it is not told otherwise. A token made for one store is useless at another.
+    required: false
+    default: ""
+  history-upload:
+    description: >-
+      Set to "true" to also run "retrysafe history upload" after the test, which sends your
+      finished actions (a hash of each operation ID, the tool name, how it ended, times, and who
+      settled it by hand; never arguments, answers or customer data) to your team's hosted
+      history. Off by default; nothing is sent unless you set it and give team-key. It needs a
+      team key from your team page.
+    required: false
+    default: "false"
+  team-key:
+    description: >-
+      Your team key for hosted history, from a repository secret, for example the secret
+      RETRYSAFE_TEAM_KEY (see the README for the line to use). Used only when history-upload is "true". It is passed
+      to the command in the environment variable RETRYSAFE_TEAM_KEY and never printed. If it is
+      empty, nothing is sent.
+    required: false
+    default: ""
+  history-ledger:
+    description: >-
+      Ledger files to upload, one path per line, relative to the workspace. By default every
+      ledger in the RetrySafe state folder of the runner is read. Used only when history-upload
+      is "true".
+    required: false
+    default: ""
+  history-site:
+    description: >-
+      Address of the hosted history, used only when history-upload is "true". It must start with
+      https://.
+    required: false
+    default: "https://retrysafe.com"
+  history-ci-marker:
+    description: >-
+      Used only when history-upload is "true". Inside GitHub Actions the upload adds a marker to
+      each record: the repository, the run number and the commit. Set this to "false" to leave the
+      marker out. Any value other than "true" also leaves it out.
+    required: false
+    default: "true"
+  cli-path:
+    description: >-
+      Path to a built RetrySafe command line (a bin.js file). The action runs
+      "node <cli-path>". Required: RetrySafe is not published to npm yet, so the action has no
+      package to download, and without this input it stops with an error and runs nothing.
+    required: true
+
+outputs:
+  verdict:
+    description: SAFE, DUPLICATES, UNTESTABLE or ERROR.
+    value: ${{ steps.test.outputs.verdict }}
+  report-path:
+    description: The folder the report was written to.
+    value: ${{ steps.test.outputs.report-path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node 22
+      uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Run retrysafe test
+      id: test
+      shell: bash
+      env:
+        RS_COMMAND: ${{ inputs.command }}
+        RS_TOOL: ${{ inputs.tool }}
+        RS_ARGS: ${{ inputs.args }}
+        RS_ENV: ${{ inputs.env }}
+        RS_PASS_ENV: ${{ inputs.pass-env }}
+        RS_HTTP_FAKE: ${{ inputs.http-fake }}
+        RS_PROFILE: ${{ inputs.profile }}
+        RS_THROUGH_RUNTIME: ${{ inputs.through-runtime }}
+        RS_OUT: ${{ inputs.out }}
+        RS_CLI_PATH: ${{ inputs.cli-path }}
+      run: |
+        set -u
+
+        read -r -a server_command <<< "$RS_COMMAND"
+        if [ "${#server_command[@]}" -eq 0 ]; then
+          echo "::error::The command input is empty. Say how to start your MCP server."
+          echo "verdict=ERROR" >> "$GITHUB_OUTPUT"
+          echo "report-path=$RS_OUT" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        # Fail closed. RetrySafe is not published to npm, so the action has no package name to
+        # run. Running an unscoped name the project does not hold would run whoever's code holds
+        # that name on npm. Until publishing is approved, the caller builds the command line and
+        # passes its path.
+        if [ -z "$RS_CLI_PATH" ]; then
+          echo "::error::The cli-path input is required. RetrySafe is not published to npm yet, so the action cannot download it. Build the command line (pnpm install && pnpm build) and pass the path to packages/cli/dist/bin.js as cli-path. See action/README.md, 'Using it before the release'."
+          echo "verdict=ERROR" >> "$GITHUB_OUTPUT"
+          echo "exit-code=2" >> "$GITHUB_OUTPUT"
+          echo "report-path=$RS_OUT" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        cli=(node "$RS_CLI_PATH")
+
+        # A report left in the output folder by an earlier run must never be read as this run's
+        # result. Remove all three files before starting.
+        rm -f "$RS_OUT/report.json" "$RS_OUT/report.md" "$RS_OUT/badge.svg"
+
+        options=(--out "$RS_OUT")
+        if [ -n "$RS_TOOL" ]; then options+=(--tool "$RS_TOOL"); fi
+        if [ -n "$RS_ARGS" ]; then options+=(--args "$RS_ARGS"); fi
+        if [ "$RS_THROUGH_RUNTIME" = "true" ]; then options+=(--through-runtime); fi
+        if [ -n "$RS_HTTP_FAKE" ]; then options+=(--http-fake "$RS_HTTP_FAKE"); fi
+        while IFS= read -r line || [ -n "$line" ]; do
+          if [ -n "$line" ]; then options+=(--env "$line"); fi
+        done <<< "$RS_ENV"
+        while IFS= read -r line || [ -n "$line" ]; do
+          if [ -n "$line" ]; then options+=(--pass-env "$line"); fi
+        done <<< "$RS_PASS_ENV"
+        while IFS= read -r line || [ -n "$line" ]; do
+          if [ -n "$line" ]; then options+=(--profile "$line"); fi
+        done <<< "$RS_PROFILE"
+
+        # Record the exit code instead of stopping here, so the report is uploaded either way.
+        # The last step of this action decides whether to fail.
+        set +e
+        "${cli[@]}" test "${options[@]}" -- "${server_command[@]}"
+        code=$?
+        set -e
+
+        # Exit codes: 0 SAFE, 1 DUPLICATES, 2 usage error or a refused live key, 3 UNTESTABLE,
+        # 4 unexpected internal error. Only 0, 1 and 3 are verdicts. Anything else is ERROR.
+        verdict=ERROR
+        if [ "$code" -eq 0 ]; then
+          verdict=SAFE
+        elif [ "$code" -eq 3 ]; then
+          verdict=UNTESTABLE
+        elif [ "$code" -eq 1 ] && [ -f "$RS_OUT/report.json" ]; then
+          # The report was removed before the run, so this one is from this run. Exit code 1
+          # means DUPLICATES and nothing else.
+          verdict=$(node -p "const v = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).verdict; v === 'DUPLICATES' ? v : 'ERROR'" "$RS_OUT/report.json" 2>/dev/null || echo ERROR)
+        elif [ "$code" -eq 4 ]; then
+          echo "::error::RetrySafe stopped with an internal error (exit code 4) and has no result. Check the log above."
+        fi
+
+        {
+          echo "verdict=$verdict"
+          echo "exit-code=$code"
+          echo "report-path=$RS_OUT"
+        } >> "$GITHUB_OUTPUT"
+
+        if [ -f "$RS_OUT/report.md" ]; then
+          cat "$RS_OUT/report.md" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Upload report
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: ${{ inputs.artifact-name }}
+        path: ${{ inputs.out }}
+        if-no-files-found: warn
+
+    - name: Send report to the results store
+      if: always() && inputs.upload == 'true'
+      shell: bash
+      env:
+        RS_OUT: ${{ inputs.out }}
+        RS_STORE_URL: ${{ inputs.store-url }}
+        RS_AUDIENCE: ${{ inputs.audience }}
+      run: |
+        set -u
+        # A failed upload never changes the result of the check. The verdict is what gates the job.
+        if [ ! -f "$RS_OUT/report.json" ]; then
+          echo "::warning::RetrySafe: there is no report.json to send, so nothing was uploaded."
+          exit 0
+        fi
+        case "$RS_STORE_URL" in
+          https://*) ;;
+          *)
+            echo "::warning::RetrySafe: store-url must start with https://. Nothing was uploaded."
+            exit 0
+            ;;
+        esac
+        store="${RS_STORE_URL%/}"
+        audience="$RS_AUDIENCE"
+        if [ -z "$audience" ]; then
+          audience=$(node -p "new URL(process.argv[1]).origin" "$store")
+        fi
+
+        # Without id-token permission there is nothing to sign with. Send nothing rather than an
+        # anonymous report: an unsigned upload cannot set a badge and would only add noise.
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+          echo "::warning::RetrySafe: no GitHub identity token is available, so nothing was uploaded. Add 'permissions: id-token: write' to the job. Workflows from forks do not get one."
+          exit 0
+        fi
+
+        work="$(mktemp -d)"
+        trap 'rm -rf "$work"' EXIT
+        encoded=$(node -p "encodeURIComponent(process.argv[1])" "$audience")
+        if ! curl -sS --max-time 20 \
+          -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+          -H "Accept: application/json" \
+          -o "$work/token.json" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$encoded"; then
+          echo "::warning::RetrySafe: GitHub would not issue an identity token. Nothing was uploaded."
+          exit 0
+        fi
+        token=$(node -p "const v = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).value; typeof v === 'string' ? v : ''" "$work/token.json" 2>/dev/null || true)
+        rm -f "$work/token.json"
+        if [ -z "$token" ]; then
+          echo "::warning::RetrySafe: GitHub's reply held no identity token. Nothing was uploaded."
+          exit 0
+        fi
+        # Keep the token out of the log, and out of the process list: it goes in a header file.
+        echo "::add-mask::$token"
+        umask 077
+        printf 'Authorization: Bearer %s\n' "$token" > "$work/auth-header"
+        unset token
+
+        status=$(curl -sS --max-time 30 -X POST \
+          -H "Content-Type: application/json" \
+          -H @"$work/auth-header" \
+          --data-binary @"$RS_OUT/report.json" \
+          -o "$work/reply.json" -w '%{http_code}' "$store/v1/reports" || echo 000)
+        if [ "$status" != "201" ]; then
+          echo "::warning::RetrySafe: the results store answered $status. Nothing was saved."
+          exit 0
+        fi
+        node -e "
+          const r = JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8'));
+          if (r.verified === true) {
+            console.log('RetrySafe: uploaded and verified. Page: ' + r.report_url);
+          } else {
+            console.log('::warning::RetrySafe: uploaded, but not verified, so your badge did not change. ' + (r.unverified_reason || '') + ' Page: ' + r.report_url);
+          }
+        " "$work/reply.json"
+
+    - name: Send history to RetrySafe
+      if: always() && inputs.history-upload == 'true'
+      shell: bash
+      env:
+        RS_HISTORY_UPLOAD: ${{ inputs.history-upload }}
+        RS_HISTORY_LEDGER: ${{ inputs.history-ledger }}
+        RS_HISTORY_SITE: ${{ inputs.history-site }}
+        RS_HISTORY_CI: ${{ inputs.history-ci-marker }}
+        RS_CLI_PATH: ${{ inputs.cli-path }}
+        RETRYSAFE_TEAM_KEY: ${{ inputs.team-key }}
+      run: |
+        set -u
+        # Opt in twice: the input must be "true" and the key must be given. Anything else sends
+        # nothing. A failed upload never changes the result of the check.
+        if [ "$RS_HISTORY_UPLOAD" != "true" ]; then
+          exit 0
+        fi
+        if [ -z "${RETRYSAFE_TEAM_KEY:-}" ]; then
+          echo "::warning::RetrySafe: history-upload is on but team-key is empty, so nothing was uploaded. Pass your team key from a repository secret."
+          exit 0
+        fi
+        # Keep the key out of the log, even if a later line were to print it. It is only ever in
+        # the environment, never on a command line.
+        echo "::add-mask::$RETRYSAFE_TEAM_KEY"
+        if [ -z "$RS_CLI_PATH" ]; then
+          echo "::warning::RetrySafe: cli-path is empty, so nothing was uploaded."
+          exit 0
+        fi
+        case "$RS_HISTORY_SITE" in
+          https://*) ;;
+          *)
+            echo "::warning::RetrySafe: history-site must start with https://. Nothing was uploaded."
+            exit 0
+            ;;
+        esac
+        options=(--site "$RS_HISTORY_SITE")
+        # The CI marker (repository, run number, commit) goes by default. Anything but "true"
+        # (any case) means leave it out, so a typo errs on the side of sending less.
+        ci_marker="$(printf '%s' "${RS_HISTORY_CI:-true}" | tr '[:upper:]' '[:lower:]')"
+        if [ "$ci_marker" != "true" ]; then options+=(--no-ci); fi
+        while IFS= read -r line || [ -n "$line" ]; do
+          if [ -n "$line" ]; then options+=(--ledger "$line"); fi
+        done <<< "$RS_HISTORY_LEDGER"
+        if ! node "$RS_CLI_PATH" history upload "${options[@]}"; then
+          echo "::warning::RetrySafe: the history upload did not finish, so the check result is unchanged. See the lines above."
+        fi
+
+    - name: Fail on a bad result
+      shell: bash
+      env:
+        RS_VERDICT: ${{ steps.test.outputs.verdict }}
+        RS_EXIT_CODE: ${{ steps.test.outputs.exit-code }}
+        RS_FAIL_ON_UNTESTABLE: ${{ inputs.fail-on-untestable }}
+      run: |
+        case "$RS_VERDICT" in
+          SAFE)
+            echo "RetrySafe: SAFE. Every action still happened once after a lost reply."
+            ;;
+          DUPLICATES)
+            echo "::error::RetrySafe: DUPLICATES. At least one action happened more than once after a lost reply. See the report artifact."
+            exit 1
+            ;;
+          UNTESTABLE)
+            if [ "$RS_FAIL_ON_UNTESTABLE" = "true" ]; then
+              echo "::error::RetrySafe: UNTESTABLE. The server could not be tested. See the report artifact."
+              exit 1
+            fi
+            echo "::warning::RetrySafe: UNTESTABLE. The server could not be tested. Set fail-on-untestable to true to fail on this."
+            ;;
+          *)
+            echo "::error::RetrySafe did not produce a result (exit code ${RS_EXIT_CODE:-unknown}; 2 is a usage error or a refused live key, 4 an internal error). Check the log of the test step."
+            exit 1
+            ;;
+        esac

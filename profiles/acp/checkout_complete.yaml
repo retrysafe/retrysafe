@@ -1,0 +1,49 @@
+# OpenAI Agentic Commerce Protocol: complete a checkout. Facts from the provider's public documentation only.
+# null means "not documented".
+schema_version: "0.2"
+provider: acp
+operation: checkout_complete
+trust_level: DOCUMENTED
+
+effect:
+  class: irreversible
+
+idempotency:
+  supported: true
+  carrier: http_header
+  field: Idempotency-Key
+  ttl: null # not documented
+  scope: [] # the documentation says the checkout spec mandates the header; the per-endpoint scope is not documented
+  mismatch_error: null # not documented
+  concurrent_error: null # not documented
+  replay_marker: null # not documented
+
+reconciliation:
+  # No usable path. Merchants must be idempotent, but no key lifetime is documented, so replaying
+  # the key cannot be shown safe. The order lifecycle arrives by webhook, which RetrySafe cannot query.
+  primary: null # not documented
+  secondary: []
+  lookup_by_key_api: false # none documented
+  receipt_field: null # not documented
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: fail_closed
+  reuse_operation_key: true
+
+compensation:
+  supported: false # no compensation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: provider_documentation
+  doc_urls:
+    - https://developers.openai.com/commerce/specs/checkout
+  last_verified: 2026-10-07
+  fault_tested: false
+  fault_test_run: null # not yet fault-tested
+
+notes:
+  - The checkout spec mandates both an Idempotency-Key and a Request-Id request header, echoed in responses.
+  - Merchants must be idempotent. Order lifecycle is reported by webhooks.

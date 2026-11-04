@@ -1,0 +1,74 @@
+# Stripe: create a refund. Facts from the provider's public documentation, then confirmed against Stripe test mode in
+# sandbox run sandbox-2026-10-15-1fd3fdfdb8 (docs/sandbox-runs.md).
+# null means "not documented and not established by the sandbox run".
+schema_version: "0.2"
+provider: stripe
+operation: refunds.create
+trust_level: VERIFIED
+
+effect:
+  class: irreversible
+
+idempotency:
+  supported: true
+  carrier: http_header
+  field: Idempotency-Key
+  ttl: 24h
+  scope: [all POST requests]
+  mismatch_error: { status: 400, code: idempotency_error }
+  concurrent_error: { status: 409, code: null } # code not documented
+  replay_marker: { header: Idempotent-Replayed, value: "true" }
+
+reconciliation:
+  primary:
+    strategy: replay_same_key
+    deadline: ttl
+  secondary:
+    # No metadata search fallback for refunds: the Stripe Search API does not cover Refunds,
+    # and List APIs do not filter by metadata. The only other path is the Events scan.
+    #
+    # The Events scan is a documented provider capability, not something the hardened Stripe
+    # server uses. The server deliberately does not run it. Two ways of matching an event to a
+    # call failed review: the key alone can belong to another request in the same account, and a
+    # match on the charge and amount cannot tell a full refund from a partial one or a different
+    # reason. The scan was never exercised as a recovery path against real Stripe, and dropping it
+    # costs only recovery after the 24-hour key lifetime. A lost refund that cannot be replayed
+    # stays uncertain, and a person resolves it with `retrysafe ops resolve`. VERIFIED covers the
+    # replay path only.
+    - strategy: list_scan
+      endpoint: GET /v1/events # confirmed in the sandbox run; filters type and created[gte] work
+      match_on: [type, created_window, request.idempotency_key]
+      lag_budget: null # not documented; the event was listed within 1 second in every sandbox run, but one fast observation is not a bound
+      note: Events list filtered by type (refund.created) and created window; the event carries the key in Event.request.idempotency_key. The key alone is not proof, because another request can use the same key, so a safe match would also have to check the refund itself. The hardened Stripe server does not use this scan. Confirmed in the sandbox run - refund.created and charge.refunded both carried the key in request.idempotency_key, and refund.created's data.object.id was the refund id.
+  lookup_by_key_api: false # Stripe has no lookup-by-key API; the key only appears on Event.request
+  receipt_field: id # the refund's id (re_...); confirmed in the sandbox run
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: true
+
+compensation:
+  supported: false # no compensation operation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: sandbox_run
+  doc_urls:
+    - https://docs.stripe.com/api/idempotent_requests
+    - https://docs.stripe.com/api/errors
+    - https://docs.stripe.com/error-low-level
+    - https://docs.stripe.com/search
+    - https://docs.stripe.com/api/events/object
+  last_verified: 2026-10-15
+  fault_tested: true
+  fault_test_run: sandbox-2026-10-15-1fd3fdfdb8
+
+notes:
+  - Keys are at most 255 characters.
+  - Results are cached only once the endpoint starts executing. 429, 401 and most 400 responses are not cached.
+  - A cached 500 replays as a 500 and must be treated as indeterminate.
+  - "Sandbox run (EG-050, EG-052): a refund whose reply was dropped after Stripe committed was recovered by replaying the same key. Stripe returned the original refund id with Idempotent-Replayed: true, and the charge held exactly one new refund."
+  - "Sandbox run (EG-052): the same key with a changed amount returned 400, error type idempotency_error. The 409 concurrent case was not exercised."
+  - "Sandbox run: GET /v1/events?type=refund.created&created[gte]=... listed the new event within a second. Event.request holds exactly id and idempotency_key."

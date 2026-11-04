@@ -1,0 +1,27 @@
+# A catalog with one server: the RetrySafe example image (see ../common).
+#
+# The Docker MCP Gateway starts the image as a container and talks to it over stdin and stdout.
+# The image's command is `retrysafe run -- <the server>`, so every call from the agent goes
+# through RetrySafe's runtime before it reaches the server.
+registry:
+  retrysafe-email:
+    title: Email server behind RetrySafe
+    description: A fake email server with the RetrySafe runtime in front of it. It loses the reply to its first send on purpose.
+    type: server
+    image: retrysafe-gateway-example:local
+    # Keep the container running between calls. The runtime notices a lost reply in the process
+    # that sent the request, and the fake server's "first call" counter lives in the process.
+    longLived: true
+    # The server needs no network. The fake provider is a file on the volume below.
+    disableNetwork: true
+    command:
+      - stdio
+    env:
+      # recover: send the lost request again with the same key. block: stop and say it is unknown.
+      - name: RETRYSAFE_MODE
+        value: recover
+    # The runtime's record of what it sent. It must outlive the container.
+    volumes:
+      - retrysafe-gateway-docker-data:/data
+    tools:
+      - name: send_email

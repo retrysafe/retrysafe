@@ -1,0 +1,54 @@
+# Shopify Admin GraphQL: refundCreate. Facts from the provider's public documentation only.
+# null means "not documented".
+schema_version: "0.2"
+provider: shopify
+operation: refundCreate
+trust_level: DOCUMENTED
+
+effect:
+  class: irreversible
+
+idempotency:
+  supported: true
+  # The key travels inside the GraphQL request as the @idempotent directive, not as a header.
+  # request_param is the closest carrier class: it is part of the request, like EC2 ClientToken.
+  carrier: request_param
+  field: "@idempotent(key: $key)"
+  ttl: 24h
+  scope: [refundCreate] # the documentation lists 16 more mutations without naming them
+  mismatch_error: { status: null, code: IDEMPOTENCY_KEY_PARAMETER_MISMATCH } # status not documented
+  concurrent_error: { status: null, code: IDEMPOTENCY_CONCURRENT_REQUEST } # status not documented
+  replay_marker: null # not documented
+
+reconciliation:
+  primary:
+    strategy: replay_same_key
+    deadline: ttl
+    note: A replay returns the cached response.
+  secondary: []
+  lookup_by_key_api: false # no lookup-by-key API
+  receipt_field: null # not documented
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: true
+
+compensation:
+  supported: false # no compensation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: provider_documentation
+  doc_urls:
+    - https://shopify.dev/docs/api/usage/implementing-idempotency
+    - https://shopify.dev/changelog/making-idempotency-mandatory-for-inventory-adjustments-and-refund-mutations
+    - https://shopify.dev/docs/api/admin-graphql/latest/mutations/refundCreate
+  last_verified: 2026-10-07
+  fault_tested: false
+  fault_test_run: null # not yet fault-tested
+
+notes:
+  - A UUID is the recommended key. Shopify tracks a key for 24 hours.
+  - The key is optional in API 2026-01 and mandatory in 2026-04 for 17 named mutations, refundCreate among them. Not orderCreate, productCreate or draftOrderCreate.

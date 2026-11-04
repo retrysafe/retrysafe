@@ -1,0 +1,12 @@
+packages:
+  - packages/*
+  - packages/servers/*
+  - apps/*
+
+# Do not auto-install optional peers: vite's optional peer lightningcss is MPL-2.0 (copyleft).
+autoInstallPeers: false
+
+# Build scripts allowed to run. esbuild only verifies/links its prebuilt binary.
+allowBuilds:
+  better-sqlite3: true
+  esbuild: true

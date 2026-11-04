@@ -1,0 +1,66 @@
+# x402 v2, exact scheme on EVM. Facts from the provider's public documentation only.
+# null means "not documented".
+#
+# x402 has no idempotency key. supported is false for key-based idempotency. The unit of
+# uniqueness is the EIP-3009 transferWithAuthorization nonce that the client signs, so the carrier
+# is signed_nonce: RetrySafe can persist it but cannot inject it after the fact.
+schema_version: "0.2"
+provider: x402
+operation: exact-evm
+trust_level: DOCUMENTED
+
+effect:
+  class: irreversible
+
+idempotency:
+  supported: false
+  carrier: signed_nonce
+  field: nonce
+  ttl: null # no fixed key lifetime; each authorization carries its own validBefore. Not documented as a TTL.
+  scope: []
+  mismatch_error: null # no idempotency key, so no mismatch error; not documented
+  concurrent_error: null # not documented
+  replay_marker: null # not documented
+
+reconciliation:
+  primary:
+    strategy: chain_nonce
+    deadline: null # per authorization: the validBefore persisted before sending, not a fixed duration
+    endpoint: authorizationState(authorizer, nonce) on the token contract
+    match_on: [authorizer, nonce]
+    lag_budget: null # not documented
+    note: Nonce used means settled. Nonce unused and validBefore passed means it can never settle. RetrySafe must persist the nonce and validBefore before sending.
+  secondary:
+    - strategy: chain_nonce
+      endpoint: Transfer event on the token contract
+      match_on: [authorizer, nonce]
+      lag_budget: null # not documented
+      note: Watching the Transfer event is the alternative to calling authorizationState.
+  lookup_by_key_api: false # no key; the chain_nonce strategy is the nonce lookup
+  receipt_field: transaction # SettlementResponse.transaction, the transaction hash
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: false # RetrySafe cannot inject the nonce; it can only persist what the client signed
+
+compensation:
+  supported: false # no compensation documented
+  operation: null # not documented
+  note: null # not documented
+
+evidence:
+  source: provider_documentation
+  doc_urls:
+    - https://github.com/coinbase/x402/blob/main/specs/x402-specification-v2.md
+    - https://docs.x402.org/core-concepts/facilitator
+    - https://docs.x402.org/core-concepts/http-402
+  last_verified: 2026-10-07
+  fault_tested: false
+  fault_test_run: null # not yet fault-tested
+
+notes:
+  - Headers are PAYMENT-REQUIRED, PAYMENT-SIGNATURE and PAYMENT-RESPONSE. The nonce is 32 random bytes.
+  - The facilitator has /verify, /settle and /supported. settlement_pending is a non-terminal state.
+  - The Solana facilitator caches settles for 120s. That is not an idempotency TTL for this profile.
+  - The batch-settlement scheme settles later and cannot be answered in the round trip.

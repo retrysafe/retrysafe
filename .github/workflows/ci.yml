@@ -1,0 +1,142 @@
+name: CI
+
+on:
+  push:
+    # Markdown-only commits (status updates) do not need a CI run on push.
+    paths-ignore:
+      - "**/*.md"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Typecheck
+        run: pnpm typecheck
+      - name: Build
+        run: pnpm build
+      - name: Test
+        run: pnpm test
+      - name: Acceptance tests
+        run: pnpm test:acceptance
+      - name: Licence check
+        run: pnpm licenses:check
+      - name: Profiles validate
+        run: pnpm profiles:validate
+
+  # Dogfood: run our own action against the fake server, set to honour idempotency keys, and
+  # against the hardened Stripe and Resend servers pointed at the web-API fake (no network, no
+  # real keys: the keys below are obvious fakes). The expected result for each is SAFE.
+  # cli-path is required: the action does not download RetrySafe from npm until the project
+  # holds the package name.
+  dogfood:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm build
+      - name: Test the fake server with the RetrySafe action
+        id: retrysafe
+        uses: ./action
+        with:
+          command: node packages/tester/dist/fake-server-bin.js --config action/fixtures/fake-server-honours-keys.json
+          cli-path: packages/cli/dist/bin.js
+          artifact-name: retrysafe-report-fake-server
+      - name: Check the verdict is SAFE
+        run: test "${{ steps.retrysafe.outputs.verdict }}" = "SAFE"
+
+      # Fail closed: with no cli-path the action must stop with ERROR and run nothing. There is
+      # no npm package of ours for it to download (the project does not hold the name yet).
+      - name: The action refuses to run without cli-path
+        id: no-cli-path
+        uses: ./action
+        continue-on-error: true
+        with:
+          command: node packages/tester/dist/fake-server-bin.js --config action/fixtures/fake-server-honours-keys.json
+          out: retrysafe-report-no-cli-path
+          artifact-name: retrysafe-report-no-cli-path
+      - name: Check it failed closed
+        run: |
+          test "${{ steps.no-cli-path.outcome }}" = "failure"
+          test "${{ steps.no-cli-path.outputs.verdict }}" = "ERROR"
+          test ! -e retrysafe-report-no-cli-path/report.json
+
+      # The hardened servers. The server gets only what is listed under env: it does not get the
+      # job's environment. {fake-url} is the address of the recording fake of the provider.
+      - name: Test the hardened Stripe server (refund) against the fake Stripe
+        id: stripe-refund
+        uses: ./action
+        with:
+          command: node packages/servers/stripe/dist/bin.js
+          tool: create-refund
+          args: '{"charge": "ch_test_1", "amount": 500}'
+          http-fake: stripe
+          env: |
+            STRIPE_SECRET_KEY=sk_test_0000000000000000
+            STRIPE_BASE_URL={fake-url}
+            RETRYSAFE_LEDGER=${{ runner.temp }}/stripe-refund-ledger.db
+            RETRYSAFE_HTTP_TIMEOUT_MS=3000
+          fail-on-untestable: "true"
+          cli-path: packages/cli/dist/bin.js
+          artifact-name: retrysafe-report-stripe-refund
+      - name: Test the hardened Stripe server (payment intent) against the fake Stripe
+        id: stripe-intent
+        uses: ./action
+        with:
+          command: node packages/servers/stripe/dist/bin.js
+          tool: create-payment-intent
+          args: '{"amount": 2000, "currency": "usd"}'
+          http-fake: stripe
+          env: |
+            STRIPE_SECRET_KEY=sk_test_0000000000000000
+            STRIPE_BASE_URL={fake-url}
+            RETRYSAFE_LEDGER=${{ runner.temp }}/stripe-intent-ledger.db
+            RETRYSAFE_HTTP_TIMEOUT_MS=3000
+          fail-on-untestable: "true"
+          cli-path: packages/cli/dist/bin.js
+          artifact-name: retrysafe-report-stripe-intent
+      - name: Test the hardened Resend server against the fake Resend
+        id: resend
+        uses: ./action
+        with:
+          command: node packages/servers/resend/dist/bin.js
+          tool: send-email
+          args: '{"from": "Shop <orders@example.com>", "to": "buyer@example.com", "subject": "Your order", "text": "Thanks."}'
+          http-fake: resend
+          env: |
+            RESEND_API_KEY=re_0000000000000000
+            RESEND_BASE_URL={fake-url}
+            RETRYSAFE_LEDGER=${{ runner.temp }}/resend-ledger.db
+            RETRYSAFE_HTTP_TIMEOUT_MS=3000
+          fail-on-untestable: "true"
+          cli-path: packages/cli/dist/bin.js
+          artifact-name: retrysafe-report-resend
+      - name: Check all three hardened-server verdicts are SAFE
+        run: |
+          test "${{ steps.stripe-refund.outputs.verdict }}" = "SAFE"
+          test "${{ steps.stripe-intent.outputs.verdict }}" = "SAFE"
+          test "${{ steps.resend.outputs.verdict }}" = "SAFE"

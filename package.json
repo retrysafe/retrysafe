@@ -1,0 +1,40 @@
+{
+  "name": "retrysafe-monorepo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Never blindly retry a state-changing agent action. Know whether it happened first.",
+  "license": "Apache-2.0",
+  "author": "RetrySafe <hello@retrysafe.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/retrysafe/retrysafe.git"
+  },
+  "bugs": {
+    "email": "hello@retrysafe.com"
+  },
+  "type": "module",
+  "packageManager": "pnpm@11.5.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "demo": "node packages/demo/dist/bin.js",
+    "build": "pnpm -r --workspace-concurrency=4 run build",
+    "typecheck": "tsc -p tsconfig.json && pnpm -r --workspace-concurrency=4 run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "test": "vitest run --project unit",
+    "test:acceptance": "vitest run --project acceptance",
+    "test:sandbox": "RETRYSAFE_SANDBOX=1 vitest run --project sandbox --no-file-parallelism",
+    "licenses:check": "node scripts/check-licenses.mjs",
+    "profiles:validate": "pnpm --filter \"@retrysafe/profiles...\" run build && node packages/profiles/dist/validate-bin.js profiles"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.15",
+    "@modelcontextprotocol/sdk": "1.32.1",
+    "@types/node": "^22.20.5",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.7",
+    "vitest": "^4.1.11"
+  }
+}

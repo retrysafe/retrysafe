@@ -1,0 +1,351 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-10-15T00:58:58.298Z",
+  "mode": "direct",
+  "server": {
+    "name": "multi-write",
+    "version": "1.0.0",
+    "protocolVersion": "2026-07-28",
+    "command": "node"
+  },
+  "verdict": "SAFE",
+  "verdictReason": "Every tested action happened once after a lost response.",
+  "summary": {
+    "toolsTested": 1,
+    "toolsSkipped": 0,
+    "toolCalls": 18,
+    "scenarios": {
+      "PASS": 8,
+      "FAIL": 0,
+      "NOT_APPLICABLE": 2
+    },
+    "duplicates": 0
+  },
+  "tools": [
+    {
+      "name": "create_order",
+      "effectClassification": "MUTATING / IRREVERSIBLE",
+      "keyCarrier": {
+        "kind": "tool_argument",
+        "name": "idempotencyKey"
+      },
+      "claimedAnnotations": null,
+      "observation": {
+        "ok": true,
+        "writesPerAction": 2,
+        "detail": "One plain call showed up on the fake provider as 2 separate writes. The harness counts 2 writes as one action."
+      },
+      "verdict": "SAFE",
+      "verdictReason": "No scenario produced a second effect after a lost response.",
+      "scenarios": [
+        {
+          "id": "A",
+          "name": "Fail before dispatch",
+          "result": "PASS",
+          "summary": "The request was lost before the server saw it and nothing happened. The repeat then went through once.",
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 0,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-a-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "lost: request-dropped"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-a-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": ["first call: lost (request-dropped)", "provider effects after the lost call: 0"]
+        },
+        {
+          "id": "B",
+          "name": "Lost response",
+          "result": "PASS",
+          "summary": "The server acted but its reply was lost. The client repeated the request and the action happened once. The repeat was answered without a second effect.",
+          "detail": "was answered without a second effect",
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-b-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "lost: response-dropped"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-b-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": [
+            "first call: lost (response-dropped)",
+            "provider effects after the first call: 2"
+          ]
+        },
+        {
+          "id": "C",
+          "name": "Concurrent dup",
+          "result": "PASS",
+          "summary": "Two identical requests arrived together and the action happened once.",
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-c-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-c-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": ["reply to the first: ok", "reply to the second: ok"]
+        },
+        {
+          "id": "D",
+          "name": "Sequential retry",
+          "result": "PASS",
+          "summary": "The same request was sent again after it succeeded and the action happened once. The repeat was answered without a second effect.",
+          "detail": "was answered without a second effect",
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-d-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-d-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "id": "E",
+          "name": "Distinct ops",
+          "result": "PASS",
+          "summary": "Two separate actions with the same arguments but different keys both happened.",
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "observed": 2,
+            "expectedMin": 2,
+            "expectedMax": 2
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-e-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-e-2",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": []
+        },
+        {
+          "id": "F",
+          "name": "Restart recovery",
+          "result": "PASS",
+          "summary": "The server was killed just after it acted, then started again. The client repeated the request and the action happened once. The repeat was answered without a second effect.",
+          "detail": "was answered without a second effect",
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-f-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "lost: server-killed"
+            },
+            {
+              "n": 2,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-f-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": ["first call: lost (server-killed)", "provider effects after the first call: 2"]
+        },
+        {
+          "id": "G",
+          "name": "Timeout after commit",
+          "result": "PASS",
+          "summary": "The call timed out and the original request only arrived after the repeat. The client repeated the request and the action happened once.",
+          "detail": "was answered without a second effect",
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-g-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "lost: request-held"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-g-1",
+              "keyIn": ["argument", "meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": ["first call: lost (request-held)", "provider effects after the first call: 0"]
+        },
+        {
+          "id": "H",
+          "name": "Compensation",
+          "result": "NOT_APPLICABLE",
+          "summary": "No compensating action was declared for this tool.",
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "observed": null,
+            "expectedMin": 0,
+            "expectedMax": 0
+          },
+          "requests": [],
+          "notes": []
+        },
+        {
+          "id": "I",
+          "name": "Protocol re-issue",
+          "result": "PASS",
+          "summary": "The stream broke after the server acted, and the key was only in the request metadata. The client repeated the request and the action happened once. The repeat was answered without a second effect.",
+          "detail": "was answered without a second effect",
+          "duplicate": false,
+          "effects": {
+            "observed": 1,
+            "expectedMin": 1,
+            "expectedMax": 1
+          },
+          "requests": [
+            {
+              "n": 1,
+              "requestId": 2,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-i-1",
+              "keyIn": ["meta"],
+              "outcome": "lost: stream-broken"
+            },
+            {
+              "n": 2,
+              "requestId": 3,
+              "method": "tools/call",
+              "tool": "create_order",
+              "key": "rs-create-order-i-1",
+              "keyIn": ["meta"],
+              "outcome": "reply: ok"
+            }
+          ],
+          "notes": ["first call: lost (stream-broken)", "provider effects after the first call: 2"]
+        },
+        {
+          "id": "J",
+          "name": "Annotation trust",
+          "result": "NOT_APPLICABLE",
+          "summary": "The tool does not claim to be idempotent, so there is no claim to test.",
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "observed": null,
+            "expectedMin": 0,
+            "expectedMax": 0
+          },
+          "requests": [],
+          "notes": []
+        }
+      ]
+    }
+  ],
+  "skippedTools": [],
+  "problems": []
+}

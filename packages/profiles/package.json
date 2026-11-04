@@ -1,0 +1,57 @@
+{
+  "name": "@retrysafe/profiles",
+  "version": "0.1.0",
+  "description": "Effect Profile schema, loader and validator.",
+  "keywords": [
+    "mcp",
+    "idempotency",
+    "effect-profile",
+    "yaml"
+  ],
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "RetrySafe <hello@retrysafe.com>",
+  "homepage": "https://github.com/retrysafe/retrysafe#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/retrysafe/retrysafe.git",
+    "directory": "packages/profiles"
+  },
+  "bugs": {
+    "email": "hello@retrysafe.com"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "schema",
+    "profiles",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "validate": "node dist/validate-bin.js",
+    "prepack": "node ../../scripts/prepack.mjs"
+  },
+  "dependencies": {
+    "@retrysafe/core": "workspace:^",
+    "ajv": "^8.20.0",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "name": "@retrysafe/sdk",
+  "version": "0.1.0",
+  "description": "Programmatic API: a small MCP server kit and the pieces hardened servers share.",
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "idempotency",
+    "server"
+  ],
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "RetrySafe <hello@retrysafe.com>",
+  "homepage": "https://github.com/retrysafe/retrysafe#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/retrysafe/retrysafe.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "email": "hello@retrysafe.com"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/prepack.mjs"
+  },
+  "dependencies": {
+    "@retrysafe/core": "workspace:^",
+    "@retrysafe/profiles": "workspace:^"
+  }
+}

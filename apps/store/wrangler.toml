@@ -1,0 +1,25 @@
+# Placeholder configuration for the production Worker, which is not deployed yet.
+# A separate preview Worker (retrysafe-store-preview) is deployed from its own config, kept
+# outside this repository because it holds a database ID. See README.md, "Preview deploy".
+# Before the first production deploy the owner fills in the PLACEHOLDER values (see README.md).
+# No account ID belongs in this file: wrangler reads it from the environment at deploy time.
+
+name = "retrysafe-store"
+main = "src/worker.ts"
+compatibility_date = "2026-10-01"
+
+[vars]
+# Base URL used when the Worker builds links in ingest replies.
+PUBLIC_BASE_URL = "https://retrysafe.com"
+# The audience a GitHub Actions identity token must be made for. Left unset, the audience is
+# PUBLIC_BASE_URL. The GitHub Action asks for the origin of its store-url, which is the same thing.
+# OIDC_AUDIENCE = "https://retrysafe.com"
+# Fixed-window ingest limit per client address.
+RATE_LIMIT_MAX = "30"
+RATE_LIMIT_WINDOW_SECONDS = "3600"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "retrysafe-store"
+database_id = "PLACEHOLDER-D1-DATABASE-ID"
+migrations_dir = "migrations"

@@ -1,0 +1,7 @@
+{
+  "name": "retrysafe-fake-server",
+  "requireMeta": true,
+  "honorArgumentKey": true,
+  "honorMetaKey": true,
+  "defaultOperation": { "idempotency": "keyed" }
+}

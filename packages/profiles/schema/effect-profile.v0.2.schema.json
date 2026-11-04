@@ -1,0 +1,205 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://retrysafe.com/schemas/effect-profile.v0.2.schema.json",
+  "title": "RetrySafe Effect Profile v0.2",
+  "description": "An Effect Profile. One profile describes one provider operation, independent of protocol. null means 'not documented'; an absent optional key means 'not applicable'.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "provider",
+    "operation",
+    "trust_level",
+    "effect",
+    "idempotency",
+    "reconciliation",
+    "retry",
+    "compensation",
+    "evidence"
+  ],
+  "properties": {
+    "schema_version": { "const": "0.2" },
+    "provider": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]*$" },
+    "operation": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$" },
+    "trust_level": { "enum": ["VERIFIED", "DOCUMENTED", "COMMUNITY", "UNKNOWN"] },
+    "effect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["class"],
+      "properties": {
+        "class": { "enum": ["irreversible", "reversible", "additive", "read"] }
+      }
+    },
+    "idempotency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "supported",
+        "carrier",
+        "field",
+        "ttl",
+        "scope",
+        "mismatch_error",
+        "concurrent_error",
+        "replay_marker"
+      ],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "carrier": {
+          "enum": ["tool_argument", "http_header", "request_param", "signed_nonce", "none"]
+        },
+        "field": { "type": ["string", "null"], "minLength": 1 },
+        "ttl": {
+          "description": "How long the provider remembers a key. Separate from reconciliation.primary.deadline.",
+          "$ref": "#/$defs/nullableDuration"
+        },
+        "scope": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        "mismatch_error": { "$ref": "#/$defs/nullableError" },
+        "concurrent_error": { "$ref": "#/$defs/nullableError" },
+        "replay_marker": {
+          "description": "How a replayed response is marked, e.g. Stripe header Idempotent-Replayed: true. null when none is documented.",
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["header", "value"],
+              "properties": {
+                "header": { "type": "string", "minLength": 1 },
+                "value": { "type": "string", "minLength": 1 }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "reconciliation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["primary", "secondary", "lookup_by_key_api", "receipt_field"],
+      "properties": {
+        "primary": {
+          "description": "The first-choice way to learn whether the effect happened. null when the provider documents no way RetrySafe can use.",
+          "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/primaryStrategy" }]
+        },
+        "secondary": { "type": "array", "items": { "$ref": "#/$defs/strategy" } },
+        "lookup_by_key_api": { "type": "boolean" },
+        "receipt_field": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "retry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["before_dispatch", "after_ambiguous_dispatch", "reuse_operation_key"],
+      "properties": {
+        "before_dispatch": { "enum": ["allowed", "forbidden"] },
+        "after_ambiguous_dispatch": { "enum": ["reconcile_first", "fail_closed"] },
+        "reuse_operation_key": { "type": "boolean" }
+      }
+    },
+    "compensation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["supported", "operation", "note"],
+      "properties": {
+        "supported": { "type": "boolean" },
+        "operation": { "type": ["string", "null"], "minLength": 1 },
+        "note": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "doc_urls", "last_verified", "fault_tested", "fault_test_run"],
+      "properties": {
+        "source": { "enum": ["provider_documentation", "sandbox_run", "community_submission"] },
+        "doc_urls": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "pattern": "^https://" }
+        },
+        "last_verified": {
+          "description": "ISO calendar date, YYYY-MM-DD. The calendar check is semantic, in validateProfile.",
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "fault_tested": { "type": "boolean" },
+        "fault_test_run": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "notes": {
+      "description": "Optional free-text provider caveats that no structured field holds.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 }
+    }
+  },
+  "$defs": {
+    "duration": {
+      "description": "Integer plus unit: ms, s, m, h or d. Examples: 60s, 120s, 24h.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(ms|s|m|h|d)$"
+    },
+    "nullableDuration": {
+      "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/duration" }]
+    },
+    "nullableError": {
+      "description": "A documented provider error. status is null for non-HTTP errors or when undocumented; code is null when the provider gives none. The whole value is null when no such error is documented.",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "code"],
+          "properties": {
+            "status": { "type": ["integer", "null"], "minimum": 100, "maximum": 599 },
+            "code": { "type": ["string", "null"], "minLength": 1 }
+          }
+        }
+      ]
+    },
+    "strategyName": {
+      "enum": ["replay_same_key", "list_scan", "lookup_by_token", "chain_nonce", "metadata_search"]
+    },
+    "strategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy"],
+      "properties": {
+        "strategy": { "$ref": "#/$defs/strategyName" },
+        "endpoint": { "type": ["string", "null"], "minLength": 1 },
+        "match_on": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "lag_budget": {
+          "description": "How long to wait for the provider's read side to catch up before trusting an empty result.",
+          "$ref": "#/$defs/nullableDuration"
+        },
+        "note": { "type": ["string", "null"], "minLength": 1 }
+      }
+    },
+    "primaryStrategy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["strategy", "deadline"],
+      "properties": {
+        "strategy": { "$ref": "#/$defs/strategyName" },
+        "deadline": {
+          "description": "Last moment this reconciliation may run, as a duration after the first dispatch. The literal ttl means the key lifetime (idempotency.ttl). null when undocumented or set per operation.",
+          "oneOf": [{ "type": "null" }, { "const": "ttl" }, { "$ref": "#/$defs/duration" }]
+        },
+        "endpoint": { "type": ["string", "null"], "minLength": 1 },
+        "match_on": {
+          "oneOf": [
+            { "type": "null" },
+            { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
+          ]
+        },
+        "lag_budget": { "$ref": "#/$defs/nullableDuration" },
+        "note": { "type": ["string", "null"], "minLength": 1 }
+      }
+    }
+  }
+}

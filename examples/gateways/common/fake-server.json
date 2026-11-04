@@ -1,0 +1,8 @@
+{
+  "name": "retrysafe-gateway-example",
+  "stateFile": "/data/provider.jsonl",
+  "callLogFile": "/data/calls.jsonl",
+  "honorMetaKey": true,
+  "defaultOperation": { "idempotency": "keyed", "errorStyle": "resend", "keyTtlMs": 86400000 },
+  "faults": [{ "tool": "send_email", "call": 1, "fault": { "kind": "commit-then-drop" } }]
+}

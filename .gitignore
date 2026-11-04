@@ -1,0 +1,45 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dependencies and build output
+node_modules/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.wrangler/
+
+# Local ledgers
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+*-wal
+*-shm
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code local state and agent worktrees
+.claude/
+
+# Sandbox evidence (tests/sandbox writes here; kept locally, never committed)
+.retrysafe/
+
+# Copied in at pack time by scripts/prepack.mjs
+packages/**/LICENSE
+packages/**/NOTICE
+packages/profiles/profiles/
+packages/profiles/.profiles-new-*/
+packages/profiles/.profiles-old-*/
+
+# Private working files (never committed)
+docs/private/
+
+# Report article built at deploy time from a Markdown file kept outside the repository
+apps/store/src/generated/

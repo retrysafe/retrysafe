@@ -1,0 +1,73 @@
+# Resend: send an email. Facts from the provider's public documentation, then confirmed
+# against the real API in sandbox run sandbox-2026-10-15-1fd3fdfdb8 (docs/sandbox-runs.md).
+# null means "not documented and not established by the sandbox run".
+schema_version: "0.2"
+provider: resend
+operation: emails.send
+trust_level: VERIFIED
+
+effect:
+  class: irreversible
+
+idempotency:
+  supported: true
+  carrier: http_header
+  field: Idempotency-Key
+  ttl: 24h
+  scope: [emails.send, emails.batch]
+  mismatch_error: { status: 409, code: invalid_idempotent_request }
+  concurrent_error: { status: 409, code: concurrent_idempotent_requests }
+  replay_marker: { header: Idempotent-Replayed, value: "true" } # not in the documentation; observed on the replayed 200 in the sandbox run
+
+reconciliation:
+  primary:
+    strategy: replay_same_key
+    deadline: ttl
+  secondary:
+    # The hardened Resend server DELIBERATELY does not use this secondary scan. This entry
+    # documents what a scan could do; it is not part of what the server does, and it is not part of
+    # what VERIFIED covers. Why it is off: matching the recent list on recipient and subject took
+    # another system's identical email for ours and reported an unsent email as sent
+    # (found in review). So the server's only checks are the replay with the same
+    # key (while Resend remembers it) and nothing else: after that, a lost reply stays uncertain.
+    # Each send carries its operation ID as the tag retrysafe_operation. The scan stays off until a
+    # tag-checked scan (list, then retrieve each candidate and check the tag) is proven in the
+    # sandbox. The hardened servers recover by re-sending only, so this strategy is documented, not run.
+    - strategy: list_scan
+      endpoint: GET /emails
+      match_on: [tags]
+      lag_budget: null # not documented; the email was listed within 1 second in every sandbox run, but one fast observation is not a bound
+      note: GET /emails has no filters beyond cursor pagination, so the scan is client-side. A tags value set at send time is visible on retrieve but not on list, so each candidate must be retrieved to check its tag. Not used by the hardened server until sandbox-verified.
+  lookup_by_key_api: false # GET /emails/{id} has no idempotency key field
+  receipt_field: id
+
+retry:
+  before_dispatch: allowed
+  after_ambiguous_dispatch: reconcile_first
+  reuse_operation_key: true
+
+compensation:
+  supported: true
+  operation: emails.cancel # per the documentation: only for scheduled sends before send time
+  note: not a reversal
+
+evidence:
+  source: sandbox_run
+  doc_urls:
+    - https://resend.com/docs/dashboard/emails/idempotency-keys
+    - https://resend.com/docs/api-reference/emails/send-email
+    - https://resend.com/docs/api-reference/emails/list-emails
+    - https://resend.com/docs/api-reference/emails/retrieve-email
+    - https://github.com/resend/resend-mcp
+  last_verified: 2026-10-15
+  fault_tested: true
+  fault_test_run: sandbox-2026-10-15-1fd3fdfdb8
+
+notes:
+  - "VERIFIED rests on the replay path (replay_same_key within the 24 hour key lifetime), which sandbox run sandbox-2026-10-15-1fd3fdfdb8 proved. The list scan is not part of that claim and is not used."
+  - Keys are at most 256 characters. Only POST /emails and POST /emails/batch accept one.
+  - Over SMTP the header is Resend-Idempotency-Key.
+  - The official resend-mcp send-email tool accepts a caller-supplied idempotency key, which is the tool_argument carrier.
+  - "Sandbox run (EG-051, EG-053): an email whose reply was dropped after Resend accepted it was recovered by replaying the same key. Resend returned the original id on a 200, and GET /emails/{id} and the list each showed exactly one email."
+  - "Sandbox run (EG-053): the same key with a changed body returned 409, name invalid_idempotent_request. The concurrent case was not exercised."
+  - "Sandbox run: the replayed 200 carried the header Idempotent-Replayed: true, as Stripe's does. Resend's docs do not mention it."

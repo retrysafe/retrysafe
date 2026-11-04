@@ -1,0 +1,57 @@
+{
+  "name": "@retrysafe/tester",
+  "version": "0.1.0",
+  "description": "Fault-injection harness, scenarios, reporter and badge.",
+  "keywords": [
+    "mcp",
+    "ai-agents",
+    "idempotency",
+    "fault-injection",
+    "testing"
+  ],
+  "type": "module",
+  "license": "Apache-2.0",
+  "author": "RetrySafe <hello@retrysafe.com>",
+  "homepage": "https://github.com/retrysafe/retrysafe#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/retrysafe/retrysafe.git",
+    "directory": "packages/tester"
+  },
+  "bugs": {
+    "email": "hello@retrysafe.com"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "bin": {
+    "retrysafe-fake-server": "./dist/fake-server-bin.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json",
+    "prepack": "node ../../scripts/prepack.mjs"
+  },
+  "dependencies": {
+    "@retrysafe/core": "workspace:^",
+    "@retrysafe/sdk": "workspace:^"
+  }
+}

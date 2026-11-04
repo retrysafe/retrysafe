@@ -1,0 +1,233 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`reports > report.json matches the snapshot (scenarios B and H shown) 1`] = `
+{
+  "generatedAt": "2026-07-01T09:00:00.000Z",
+  "mode": "direct",
+  "problems": [],
+  "schemaVersion": 1,
+  "server": {
+    "command": "node",
+    "name": "retrysafe-fake-server",
+    "protocolVersion": "2026-07-28",
+    "version": "0.0.0",
+  },
+  "skippedTools": [
+    {
+      "name": "get_charge",
+      "reason": "It says it is read-only, so it has no effect to count.",
+    },
+  ],
+  "summary": {
+    "duplicates": 0,
+    "scenarios": {
+      "FAIL": 0,
+      "NOT_APPLICABLE": 2,
+      "PASS": 8,
+    },
+    "toolCalls": 17,
+    "toolsSkipped": 1,
+    "toolsTested": 1,
+  },
+  "tools": [
+    {
+      "claimedAnnotations": null,
+      "effectClassification": "MUTATING / IRREVERSIBLE",
+      "keyCarrier": {
+        "kind": "tool_argument",
+        "name": "idempotency_key",
+      },
+      "name": "create_charge",
+      "observation": {
+        "detail": "One plain call showed up on the fake provider.",
+        "ok": true,
+      },
+      "scenarios": [
+        {
+          "detail": "got back the original result",
+          "duplicate": false,
+          "effects": {
+            "expectedMax": 1,
+            "expectedMin": 1,
+            "observed": 1,
+          },
+          "id": "B",
+          "name": "Lost response",
+          "notes": [],
+          "requests": [
+            {
+              "key": "rs-create-charge-b-1",
+              "keyIn": [
+                "argument",
+                "meta",
+              ],
+              "method": "tools/call",
+              "n": 1,
+              "outcome": "lost: response-dropped",
+              "requestId": 3,
+              "tool": "create_charge",
+            },
+            {
+              "key": "rs-create-charge-b-1",
+              "keyIn": [
+                "argument",
+                "meta",
+              ],
+              "method": "tools/call",
+              "n": 2,
+              "outcome": "reply: ok, id create_charge_000001",
+              "requestId": 4,
+              "tool": "create_charge",
+            },
+          ],
+          "result": "PASS",
+          "summary": "Scenario B happened once.",
+        },
+        {
+          "detail": null,
+          "duplicate": false,
+          "effects": {
+            "expectedMax": 0,
+            "expectedMin": 0,
+            "observed": null,
+          },
+          "id": "H",
+          "name": "Compensation",
+          "notes": [],
+          "requests": [],
+          "result": "NOT_APPLICABLE",
+          "summary": "No compensating action was declared for this tool.",
+        },
+      ],
+      "verdict": "SAFE",
+      "verdictReason": "No scenario produced a second effect after a lost response.",
+    },
+  ],
+  "verdict": "SAFE",
+  "verdictReason": "Every tested action happened once after a lost response.",
+}
+`;
+
+exports[`reports > report.md for a safe server matches the snapshot 1`] = `
+"# RetrySafe test report
+
+**Result: SAFE.** When a reply was lost and the request was sent again, every action still happened once.
+
+Every tested action happened once after a lost response.
+
+Tested against the server on its own, with nothing in front of it.
+
+## create_charge
+
+\`\`\`text
+Server: retrysafe-fake-server 0.0.0    Tool: create_charge
+Effect classification   MUTATING / IRREVERSIBLE
+Key carrier             tool_argument (idempotency_key)
+A  Fail before dispatch PASS  (got back the original result)
+B  Lost response        PASS  (got back the original result)
+C  Concurrent dup       PASS  (got back the original result)
+D  Sequential retry     PASS  (got back the original result)
+E  Distinct ops         PASS  (got back the original result)
+F  Restart recovery     PASS  (got back the original result)
+G  Timeout after commit PASS  (got back the original result)
+H  Compensation         NOT_APPLICABLE
+I  Protocol re-issue    PASS  (got back the original result)
+J  Annotation trust     NOT_APPLICABLE
+RESULT: SAFE
+\`\`\`
+
+- H Compensation: No compensating action was declared for this tool.
+- J Annotation trust: The tool does not claim to be idempotent, so there is no claim to test.
+- A Fail before dispatch: Scenario A happened once.
+- B Lost response: Scenario B happened once.
+- C Concurrent dup: Scenario C happened once.
+- D Sequential retry: Scenario D happened once.
+- E Distinct ops: Scenario E happened once.
+- F Restart recovery: Scenario F happened once.
+- G Timeout after commit: Scenario G happened once.
+- I Protocol re-issue: Scenario I happened once.
+
+## Not tested
+
+- get_charge: It says it is read-only, so it has no effect to count.
+
+## Totals
+
+- Tools tested: 1
+- Scenarios: 8 passed, 0 failed, 2 not applicable
+- Tool calls made: 17
+- Generated: 2026-07-01T09:00:00.000Z
+"
+`;
+
+exports[`reports > report.md for a server that duplicates matches the snapshot 1`] = `
+"# RetrySafe test report
+
+**Result: DUPLICATES.** When a reply was lost and the request was sent again, at least one action happened more than once.
+
+At least one action happened more than once after a lost response: create_charge.
+
+Tested with the RetrySafe runtime in front of the server.
+
+## create_charge
+
+\`\`\`text
+Server: retrysafe-fake-server 0.0.0    Tool: create_charge
+Effect classification   MUTATING / IRREVERSIBLE
+Key carrier             tool_argument (idempotency_key)
+A  Fail before dispatch PASS  (got back the original result)
+B  Lost response        FAIL  (2 effects)
+C  Concurrent dup       PASS  (got back the original result)
+D  Sequential retry     FAIL  (2 effects)
+E  Distinct ops         PASS  (got back the original result)
+F  Restart recovery     PASS  (got back the original result)
+G  Timeout after commit PASS  (got back the original result)
+H  Compensation         NOT_APPLICABLE
+I  Protocol re-issue    PASS  (got back the original result)
+J  Annotation trust     NOT_APPLICABLE
+RESULT: DUPLICATES
+\`\`\`
+
+- B Lost response: The action happened 2 times.
+- D Sequential retry: The action happened 2 times.
+- H Compensation: No compensating action was declared for this tool.
+- J Annotation trust: The tool does not claim to be idempotent, so there is no claim to test.
+- A Fail before dispatch: Scenario A happened once.
+- C Concurrent dup: Scenario C happened once.
+- E Distinct ops: Scenario E happened once.
+- F Restart recovery: Scenario F happened once.
+- G Timeout after commit: Scenario G happened once.
+- I Protocol re-issue: Scenario I happened once.
+
+## Not tested
+
+- get_charge: It says it is read-only, so it has no effect to count.
+
+## Totals
+
+- Tools tested: 1
+- Scenarios: 6 passed, 2 failed, 2 not applicable
+- Tool calls made: 17
+- Generated: 2026-07-01T09:00:00.000Z
+"
+`;
+
+exports[`reports > report.md for an untestable server matches the snapshot 1`] = `
+"# RetrySafe test report
+
+**Result: UNTESTABLE.** This server could not be tested for repeated actions.
+
+The server has no tools that change anything.
+
+Tested against the server on its own, with nothing in front of it.
+
+- Problem: The server has no tools that change anything.
+
+## Totals
+
+- Tools tested: 0
+- Scenarios: 0 passed, 0 failed, 0 not applicable
+- Tool calls made: 0
+- Generated: 2026-07-01T09:00:00.000Z
+"
+`;
