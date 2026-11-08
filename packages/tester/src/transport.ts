@@ -80,6 +80,11 @@ export interface ServerCommand {
    */
   readonly exactEnv?: boolean;
   readonly cwd?: string;
+  /**
+   * Names in `env` that hold folders the caller copied or set, not values given on purpose (see
+   * `ServerEnv.folderVariables`). The live-key check does not read their values as an AWS secret.
+   */
+  readonly folderVariables?: readonly string[];
 }
 
 /** The environment a launcher gives a spawned process for `server`. */

@@ -45,6 +45,20 @@ export default defineConfig({
       {
         resolve: { alias },
         test: {
+          // Every form a person submits, in a real headless Chromium (Playwright), against the site
+          // in memory. Run with `pnpm test:browser` (CI does). BROWSER_TARGET=preview runs the same
+          // flow against the deployed preview instead, by hand, before a deploy.
+          name: "browser",
+          include: ["apps/site/test/browser/**/*.browser.ts"],
+          exclude: ["**/node_modules/**", "**/dist/**"],
+          testTimeout: 120_000,
+          hookTimeout: 120_000,
+          fileParallelism: false,
+        },
+      },
+      {
+        resolve: { alias },
+        test: {
           // Real Stripe test-mode and Resend calls. Never part of `pnpm test` or CI:
           // run with `pnpm test:sandbox`, which sets RETRYSAFE_SANDBOX=1. Each file also skips itself
           // unless that variable is set.

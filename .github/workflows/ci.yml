@@ -34,6 +34,13 @@ jobs:
         run: pnpm test
       - name: Acceptance tests
         run: pnpm test:acceptance
+      # The site and its browser tests stay out of the public export, so the public repo skips these.
+      - name: Install Chromium for the browser tests
+        if: hashFiles('apps/site/test/browser/**') != ''
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Browser tests (every form a person submits, in headless Chromium)
+        if: hashFiles('apps/site/test/browser/**') != ''
+        run: pnpm test:browser
       - name: Licence check
         run: pnpm licenses:check
       - name: Profiles validate

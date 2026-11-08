@@ -173,7 +173,7 @@ export async function runTestCommand(argv: readonly string[], io: CliIo): Promis
     // A fresh, empty home folder inside the run's temporary folder. It is deleted with it.
     const emptyHome = join(workdir, "home");
     mkdirSync(emptyHome, { mode: 0o700 });
-    const { env } = buildServerEnv({
+    const { env, folderVariables } = buildServerEnv({
       parent,
       set,
       pass: args.passEnv,
@@ -190,6 +190,7 @@ export async function runTestCommand(argv: readonly string[], io: CliIo): Promis
         cwd,
         env,
         exactEnv: true,
+        folderVariables,
       },
       provider,
       workdir,

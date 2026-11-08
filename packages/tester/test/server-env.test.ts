@@ -643,6 +643,31 @@ describe("findLiveKeyIn looks at the environment, the start command and the tool
     ).toBeUndefined();
   });
 
+  it("SE-FOLDER-1: a 40-character folder path in the copied PATH or TMPDIR is never the secret; the same text given on purpose still is", () => {
+    // Exactly 40 letters, digits and slashes between non-matching characters, as a real
+    // project folder's node_modules/.bin entry in PATH can be.
+    const folder = "/Users/example1/Documents/Projects1/node";
+    expect(folder).toHaveLength(40);
+    const parent = { PATH: `/usr/bin:${folder}_modules/.bin`, TMPDIR: `${folder}/` };
+    const base = { parent, home: EMPTY, exists: () => false, command: "n" };
+    expect(() => buildServerEnv({ ...base, args: [`--access-key=${ID}`] })).not.toThrow();
+    // Given on purpose, by --env or --pass-env, it is read like any other value.
+    expect(() =>
+      buildServerEnv({
+        ...base,
+        set: [{ name: "EXTRA", value: folder }],
+        args: [`--access-key=${ID}`],
+      }),
+    ).toThrow(LiveKeyRefusedError);
+    expect(() => buildServerEnv({ ...base, pass: ["PATH"], args: [`--access-key=${ID}`] })).toThrow(
+      LiveKeyRefusedError,
+    );
+    // A copied variable's name still counts, and a live pair elsewhere is still refused.
+    expect(() =>
+      buildServerEnv({ ...base, args: [`--access-key=${ID}`, "--secret-key=m"] }),
+    ).toThrow(LiveKeyRefusedError);
+  });
+
   it("decodes the environment as it decodes arguments", () => {
     const key = "sk_live_PROBEnotrealPROBE";
     for (const value of [

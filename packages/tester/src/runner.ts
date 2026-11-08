@@ -455,8 +455,12 @@ export async function runHarness(options: HarnessOptions): Promise<HarnessResult
   // One check over everything the server or the tool is given: the final environment, the start
   // command and its arguments (before the relay or the runtime wraps it), and the values the
   // harness sends to a tool on every call.
+  const providerNames = Object.keys(options.provider?.env ?? {});
   const liveKey = findLiveKeyIn({
     env: { ...options.server.env, ...options.provider?.env },
+    folderVariables: new Set(
+      (options.server.folderVariables ?? []).filter((name) => !providerNames.includes(name)),
+    ),
     command: options.server.command,
     args: options.server.args,
     toolArgs: [

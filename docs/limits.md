@@ -190,6 +190,10 @@ A launcher that keeps itself in the home folder (pyenv, rbenv, asdf, uv, Volta) 
 
 Pinned by: `packages/cli/test/test-env.test.ts`, "LIMIT-CWD-1 a server that loads .env from its working folder gets the keys in it" and "LIMIT-SANDBOX-1 the empty home hides what is under HOME, but a server that asks the operating system for the home folder still finds the real one". The refusals themselves are pinned by the tests in the same file under "retrysafe test refuses every token shape from a provider with no test tokens" and "retrysafe test: a live key in the server's start command is refused", "retrysafe test: a live key in the tool arguments (--args) is refused", "retrysafe test: an AWS key id and its secret are judged together, wherever each is given" and "retrysafe test: the environment is checked in the same decoded forms as the arguments", and by `packages/cli/test/action-step.test.ts`.
 
+The free tool does not look for an AWS secret inside PATH, the temp folders, the language settings or the terminal settings it copies for the server. An AWS key id is still found in every value, and a secret you give with `--env` or `--pass-env`, in the arguments or in the tool inputs is still read.
+
+Pinned by: `packages/tester/test/server-env.test.ts`, "SE-FOLDER-1".
+
 ## A server in a test container can spoil its own scan
 
 When a server is tested in a container, the test runs the server beside a small helper, the relay, that cuts replies on purpose to simulate a lost one. The server and the relay run as the same container user, so the server can send its own relay a stop or a kill signal. The scanner itself runs as a different user. The kernel keeps the server out of the scanner's memory, files and signals, and the relay holds no special rights.
@@ -473,3 +477,11 @@ Pinned by: `packages/cli/test/history-limits.test.ts`, "LIMIT-HIST-1" (the hash 
 Hosted history keeps one entry for each team and operation-ID hash. A receipt carries no server name. If two servers in one team use the same operation ID, for example two scripts that both number their actions 1, 2, 3, their receipts have the same hash and show as one entry. The first receipt keeps its tool name. A later receipt with the same hash can only change that entry's outcome and times, and only if it is newer. One action can then look like it has the other's outcome. Give each server its own operation IDs, which the runtime does on its own, or use one team for each set of servers that you cannot keep apart.
 
 Pinned by: `packages/cli/test/history-limits.test.ts`, "LIMIT-HIST-2a" (two ledgers with the same operation ID and different tools send receipts with the same hash), and by "LIMIT-HIST-2b" in the hosted history's own test suite, which is not part of this repository (the second receipt is not a new entry; it updates the first and keeps its tool name).
+
+## The release export
+
+### On a Mac, the repo typed in other capital letters is not recognised
+
+The release export refuses a target folder inside this repo. On a Mac, the export cannot tell that a path typed with different capital letters is this repo, so such a target is not refused and the export lands inside the repo. Nothing older is deleted, and what is written is the clean, scanned export. Type the target path with the same capitals that Finder shows.
+
+Pinned by: `tests/acceptance/release-export.test.ts`, "LIMIT-EXPORT-CASE" (on a case-insensitive filesystem, the repo typed in capitals is not refused today; skipped where the filesystem is case-sensitive).

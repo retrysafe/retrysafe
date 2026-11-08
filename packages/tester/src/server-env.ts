@@ -253,6 +253,13 @@ export interface LiveKeyInputs {
    * them is checked. `root` is the first part of the path in a refusal, such as "args".
    */
   readonly toolArgs?: ReadonlyArray<{ readonly root: string; readonly value: unknown }>;
+  /**
+   * Variables in `env` that the tool itself copied from the user's environment or set, not the
+   * user on purpose: PATH, TMPDIR, the language settings, the empty home, the package caches.
+   * They hold folders and settings, and a folder path can be 40 characters of letters, digits and
+   * slashes, so their values are never read as an AWS secret. Their names still count.
+   */
+  readonly folderVariables?: ReadonlySet<string>;
 }
 
 function pathSegment(key: string): string {
@@ -348,9 +355,14 @@ function unreadableFinding(source: Source, why: "depth" | "runs"): LiveKeyFindin
 }
 
 /** Does anything in `sources` look like the secret that goes with the AWS key id in `holder`? */
-function hasAwsCompanion(sources: readonly Source[], holder: Source): boolean {
+function hasAwsCompanion(
+  sources: readonly Source[],
+  holder: Source,
+  folderVariables: ReadonlySet<string>,
+): boolean {
   return sources.some((source) => {
-    const texts = source.value === "" ? [] : stringViews(source.value);
+    const folders = source.place.kind === "variable" && folderVariables.has(source.name);
+    const texts = source.value === "" || folders ? [] : stringViews(source.value);
     // The holder's own name is not its companion; the rest of its text can be (a JSON string).
     if (source !== holder && source.name !== "") texts.push(source.name);
     return texts.some((text) => {
@@ -399,7 +411,7 @@ export function findLiveKeyIn(input: LiveKeyInputs): LiveKeyFinding | undefined 
   for (const source of sources) {
     if (source.value === "") continue;
     if (stringViews(source.value).some((view) => awsKeyIds(view).length > 0)) {
-      if (hasAwsCompanion(sources, source)) {
+      if (hasAwsCompanion(sources, source, input.folderVariables ?? new Set())) {
         return finding(source, "AWS access key", false, AWS_NOTE);
       }
     }
@@ -521,6 +533,8 @@ export interface ServerEnv {
   readonly env: Record<string, string>;
   /** Names the user passed on purpose that look like credentials. */
   readonly credentialNames: readonly string[];
+  /** Names in `env` the tool copied or set itself, not the user on purpose (see `LiveKeyInputs`). */
+  readonly folderVariables: readonly string[];
   /** True when the server can see the user's real home folder (`--keep-home`, or HOME passed on purpose). */
   readonly homeExposed: boolean;
 }
@@ -622,12 +636,17 @@ export function buildServerEnv(input: ServerEnvInput): ServerEnv {
     }
     explicit[name] = value;
   }
+  const folderVariables = new Set(Object.keys(env));
+  for (const name of [...Object.keys(explicit), ...Object.keys(input.harness ?? {})]) {
+    folderVariables.delete(name);
+  }
   Object.assign(env, explicit, input.harness ?? {});
   // The refusal comes before anything is started. It looks at the final environment, the start
   // command and the tool arguments together, so an AWS key id in one and its secret in another
   // is still seen.
   const finding = findLiveKeyIn({
     env,
+    folderVariables,
     ...(input.command === undefined ? {} : { command: input.command, args: input.args ?? [] }),
     ...(input.toolArgs === undefined ? {} : { toolArgs: input.toolArgs }),
   });
@@ -643,6 +662,7 @@ export function buildServerEnv(input: ServerEnvInput): ServerEnv {
     credentialNames: Object.keys(explicit).filter(
       (name) => CREDENTIAL_NAME.test(name) || CREDENTIAL_FILE_NAME.test(name),
     ),
+    folderVariables: [...folderVariables].sort(),
     homeExposed: keepHome || passedOnPurpose,
   };
 }

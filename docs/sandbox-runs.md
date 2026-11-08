@@ -14,6 +14,84 @@ cat .retrysafe/sandbox/resend-<time>.json .retrysafe/sandbox/stripe-<time>.json 
 
 `sandboxRunId` in `tests/sandbox/support.ts` does the same.
 
+## Run sandbox-2026-11-08-e921ae475f
+
+Date: 2026-11-08 (UTC), 00:43. The fourth November 7 dispatch: the first run on a fresh UTC day after Lane BR's change, the form-post fix (`3aa8661`, deployed at `ffa3525`; CI passed on both). The run is on commit `c08690a`, whose code is `ffa3525`'s. All 9 tests in 4 files passed:
+
+- EG-050 and EG-052 against Stripe test mode. The replay with the same key returned the original refund `re_3UPtKJJPyEZLp4x91k5S8G1r`, on the existing tagged test charge.
+- EG-051, EG-051b and EG-053 against Resend. Exactly one email carried the run's subject.
+- the site's checkout check: two posts, the same checkout session on the repeat.
+- the site's email check: the lost answer was retried with the same key and got the same id back.
+
+It used 5 Stripe test-mode posts, 3 in the provider check and 2 in the checkout check, and Resend test addresses only. No results file shows a leaked key.
+
+Evidence files, kept in `.retrysafe/sandbox/`:
+
+- `resend-2026-11-08T00-43-20-644Z.json`
+- `stripe-2026-11-08T00-43-26-108Z.json`
+- `site-checkout-2026-11-08T00-43-27-555Z.json`
+- `site-email-2026-11-08T00-43-29-512Z.json`
+
+Recompute the run ID:
+
+```
+cat .retrysafe/sandbox/resend-2026-11-08T00-43-20-644Z.json .retrysafe/sandbox/stripe-2026-11-08T00-43-26-108Z.json | shasum -a 256 | cut -c1-10
+```
+
+It gives `e921ae475f`.
+
+## Run sandbox-2026-11-07-c8b9e900e5
+
+Date: 2026-11-07 (UTC), 21:20. The second November 7 dispatch: the first run on a fresh UTC day after Lane FX merged into main (merge `478d87a`, then `f0fcf9f`, a one-line test type fix; CI passed on `f0fcf9f`). The run is on commit `f0fcf9f`. All 9 tests in 4 files passed:
+
+- EG-050 and EG-052 against Stripe test mode. The replay with the same key returned the original refund `re_3UPtKJJPyEZLp4x918OXv5WK`, on the existing tagged test charge.
+- EG-051, EG-051b and EG-053 against Resend. Exactly one email carried the run's subject.
+- the site's checkout check: two posts, the same checkout session on the repeat.
+- the site's email check: the lost answer was retried with the same key and got the same id back.
+
+It used 5 Stripe test-mode posts, 3 in the provider check and 2 in the checkout check, and Resend test addresses only. No results file shows a leaked key.
+
+Evidence files, kept in `.retrysafe/sandbox/`:
+
+- `resend-2026-11-07T21-20-18-398Z.json`
+- `stripe-2026-11-07T21-20-23-962Z.json`
+- `site-checkout-2026-11-07T21-20-25-556Z.json`
+- `site-email-2026-11-07T21-20-27-438Z.json`
+
+Recompute the run ID:
+
+```
+cat .retrysafe/sandbox/resend-2026-11-07T21-20-18-398Z.json .retrysafe/sandbox/stripe-2026-11-07T21-20-23-962Z.json | shasum -a 256 | cut -c1-10
+```
+
+It gives `c8b9e900e5`.
+
+## Run sandbox-2026-11-05-d0959724aa
+
+Date: 2026-11-05 (UTC), 00:41. Lane OT of the November 4 dispatch: the first run on the first fresh UTC day after the owner tools merged into main (merge `3703e24`, November 5 at 00:40 UTC). The run is on commit `3703e24`. All 9 tests in 4 files passed:
+
+- EG-050 and EG-052 against Stripe test mode. The replay with the same key returned the original refund `re_3UPtKJJPyEZLp4x91OTVHEd0`. Refunds on the existing test charge went from 14 to 15.
+- EG-051, EG-051b and EG-053 against Resend. Exactly one email carried the run's subject.
+- the site's checkout check: two posts, the same checkout session on the repeat.
+- the site's email check: the lost answer was retried with the same key and got the same id back.
+
+It used 5 Stripe test-mode posts, 3 in the provider check and 2 in the checkout check, and Resend test addresses only. No results file shows a leaked key.
+
+Evidence files, kept in `.retrysafe/sandbox/`:
+
+- `resend-2026-11-05T00-41-53-264Z.json`
+- `stripe-2026-11-05T00-41-58-970Z.json`
+- `site-checkout-2026-11-05T00-42-00-482Z.json`
+- `site-email-2026-11-05T00-42-02-343Z.json`
+
+Recompute the run ID:
+
+```
+cat .retrysafe/sandbox/resend-2026-11-05T00-41-53-264Z.json .retrysafe/sandbox/stripe-2026-11-05T00-41-58-970Z.json | shasum -a 256 | cut -c1-10
+```
+
+It gives `d0959724aa`.
+
 ## Run sandbox-2026-11-02-1c28de06a8
 
 Date: 2026-11-02 (UTC), 00:01. Lane S5 of the November 1 dispatch: the first run on the first fresh UTC day after both reviewed branches merged into main (`531b3dd` and `b84f254`, November 1). The run is on commit `d727e71`, the last code push. All 9 tests in 4 files passed:
