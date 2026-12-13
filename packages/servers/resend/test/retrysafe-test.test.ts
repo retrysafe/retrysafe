@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { main } from "@retrysafe/cli";
 import type { Report } from "@retrysafe/tester";
-import { main } from "retrysafe";
 import { describe, expect, it } from "vitest";
 import { nodeArgsFor, tempDir } from "../../../sdk/test/support/child.js";
 

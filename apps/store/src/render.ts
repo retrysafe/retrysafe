@@ -72,7 +72,7 @@ const VERDICT_COPY: Record<Verdict, { headline: string; detail: string; mark: st
     mark: "✓",
   },
   DUPLICATES: {
-    headline: "Duplicates found when the reply is lost",
+    headline: "Repeats an action when the reply is lost",
     detail:
       "In at least one test, the action happened more than once. An agent that retries after a lost reply can charge, send or create twice.",
     mark: "✗",
@@ -91,9 +91,92 @@ const RESULT_COPY = {
   NOT_APPLICABLE: { label: "Not applicable", mark: "–", cls: "na" },
 } as const;
 
-/** The mockup's sentence under a result with repeats. */
-const STAND_IN_NOTE =
-  "The stand-in provider has no repeat protection of its own, so the real provider might still stop some of these. The fix is usually small: pass an idempotency key to the provider.";
+/** The sentence about the provider the test ran against, under a result with repeats. */
+export const STAND_IN_NOTE =
+  "The stand-in provider has no repeat protection of its own, so the real provider might still stop some of these.";
+
+/** The three causes the test tool writes on a tool that repeated (packages/tester reporter). */
+export const CAUSE_NO_KEY =
+  "The tool takes no key, so the server had nothing to pass to the provider.";
+export const CAUSE_NOT_PASSED =
+  "The tool takes a key, but the server did not pass it to the provider.";
+export const CAUSE_PASSED = "The key was passed to the provider and the action still repeated.";
+
+const KEEP_IN_SERVER =
+  "keep the answer in the server: store the key with the result, and return the stored result on a repeat.";
+
+/** What to change, by why the tool repeated. */
+export const CAUSE_ADVICE: Readonly<Record<string, string>> = {
+  [CAUSE_NO_KEY]: `The tool takes no key. Add a key argument, and pass it to the provider if the provider documents one. If it does not, ${KEEP_IN_SERVER}`,
+  [CAUSE_NOT_PASSED]:
+    "The tool takes a key, but the server did not pass it on. Pass the key the tool already takes on to the provider.",
+  [CAUSE_PASSED]: `The key was passed and the action still repeated, so the provider did not stop the repeat. Check that the server sends the key under the name the provider documents. If the provider documents none, ${KEEP_IN_SERVER}`,
+};
+
+/** Advice for a repeat whose cause the report does not record (a report from before causes were written). */
+export const ADVICE_UNKNOWN_CAUSE = `Give the provider a key it documents, so it can see that a second request is a repeat. If the provider documents none, ${KEEP_IN_SERVER}`;
+
+/** One short line for the summary, by cause; the full steps are in What to do. */
+const CAUSE_SUMMARY: Readonly<Record<string, string>> = {
+  [CAUSE_NO_KEY]: "The tools that repeat take no key, so the fix starts with one.",
+  [CAUSE_NOT_PASSED]:
+    "The tools that repeat take a key, but the server does not pass it on to the provider. The fix is usually small: pass it on.",
+  [CAUSE_PASSED]:
+    "The key already reaches the provider, so the fix is to send it under the name the provider documents, or to keep the answer in the server.",
+};
+
+/** The tools that repeated, grouped by cause, in table order. `cause` is undefined when the report records none. */
+export function repeatGroups(
+  report: StoredReport | null,
+): { cause: string | undefined; tools: string[] }[] {
+  const groups: { cause: string | undefined; tools: string[] }[] = [];
+  for (const t of report?.tools ?? []) {
+    if (t.verdict !== "DUPLICATES") continue;
+    const cause =
+      t.repeat_cause !== undefined && t.repeat_cause in CAUSE_ADVICE ? t.repeat_cause : undefined;
+    const g = groups.find((x) => x.cause === cause);
+    if (g === undefined) groups.push({ cause, tools: [t.name] });
+    else g.tools.push(t.name);
+  }
+  return groups;
+}
+
+/** The advice for one group of repeating tools. */
+export function adviceFor(cause: string | undefined): string {
+  return cause === undefined ? ADVICE_UNKNOWN_CAUSE : (CAUSE_ADVICE[cause] ?? ADVICE_UNKNOWN_CAUSE);
+}
+
+function codeList(names: readonly string[]): string {
+  const c = names.map((n) => `<code>${escapeHtml(n)}</code>`);
+  return c.length <= 1 ? c.join("") : `${c.slice(0, -1).join(", ")} and ${c[c.length - 1]}`;
+}
+
+/** The advice as paragraphs, one per cause, naming the tools when there is more than one cause. */
+function adviceParagraphs(
+  groups: { cause: string | undefined; tools: string[] }[],
+  short: boolean,
+): string {
+  if (short && groups.length > 1) {
+    return "<p>The tools repeated for different reasons, so the fix differs. Each row in the table says why; What to do takes them one by one.</p>";
+  }
+  return groups
+    .map((g) => {
+      const text =
+        short && g.cause !== undefined
+          ? (CAUSE_SUMMARY[g.cause] ?? adviceFor(g.cause))
+          : adviceFor(g.cause);
+      const lead = groups.length > 1 ? `For ${codeList(g.tools)}: ` : "";
+      return `<p>${lead}${escapeHtml(text)}</p>`;
+    })
+    .join("\n");
+}
+
+/** The "What to do" steps for repeating tools, one list item per cause. */
+export function repeatAdviceItems(report: StoredReport | null): string {
+  return repeatGroups(report)
+    .map((g) => `<li>For ${codeList(g.tools)}: ${escapeHtml(adviceFor(g.cause))}</li>`)
+    .join("\n");
+}
 
 const MONTHS = [
   "January",
@@ -126,6 +209,18 @@ export function formatUtc(iso: string): string {
   return `${formatUtcDate(iso)}, ${hh}:${mm} UTC`;
 }
 
+/** The kind of action, in plain words. The harness's own label is never shown. */
+export function effectWords(raw: string | undefined): string {
+  if (raw === undefined) return "Not stated";
+  const text = raw.toUpperCase();
+  const changes = text.includes("MUTATING");
+  const final = text.includes("IRREVERSIBLE");
+  if (changes && final) return "Changes something, and the change cannot be taken back";
+  if (changes) return "Changes something";
+  if (text.includes("READ")) return "Only reads";
+  return "Not stated";
+}
+
 function keyCarrierText(carrier: string | undefined): string {
   if (carrier === undefined) return "Not stated";
   if (carrier === "tool_argument") return "A key passed as a tool argument";
@@ -136,6 +231,11 @@ function keyCarrierText(carrier: string | undefined): string {
 function toolVerdictText(verdict: Verdict | undefined): string {
   if (verdict === undefined) return "Not stated";
   return VERDICT_COPY[verdict]?.headline ?? "Not stated";
+}
+
+/** The plain name of a check (scenario A to J), or "A check" for one this version does not know. */
+export function scenarioName(id: string): string {
+  return SCENARIOS[id]?.name ?? "A check";
 }
 
 function renderScenarioRow(s: ScenarioRecord): string {
@@ -163,7 +263,7 @@ function renderTool(tool: ToolRecord, index: number): string {
     `<section aria-labelledby="${headingId}">`,
     `<h3 id="${headingId}">${escapeHtml(tool.name)}</h3>`,
     `<dl class="facts">`,
-    `<div><dt>Kind of action</dt><dd>${escapeHtml(tool.effect_class ?? "Not stated")}</dd></div>`,
+    `<div><dt>Kind of action</dt><dd>${escapeHtml(effectWords(tool.effect_class))}</dd></div>`,
     `<div><dt>How repeats are recognised</dt><dd>${escapeHtml(keyCarrierText(tool.key_carrier))}${keyName}</dd></div>`,
     `<div><dt>Result for this tool</dt><dd>${escapeHtml(toolVerdictText(tool.verdict))}</dd></div>`,
     `</dl>`,
@@ -186,16 +286,25 @@ function renderToolRow(tool: ToolRecord): string {
       ? `<span class="chip red">Repeats</span>`
       : tool.verdict === "SAFE"
         ? `<span class="chip safe">Safe</span>`
-        : `<span class="chip unclear">Unclear</span>`;
+        : toolKind(tool) === "could-not"
+          ? `<span class="chip unclear">Could not test</span>`
+          : `<span class="chip unclear">Unclear</span>`;
   const key =
     tool.key_carrier === "tool_argument" ? "Yes" : tool.key_carrier === "none" ? "No" : "Unknown";
-  return `<tr><th scope="row" class="tool-name">${escapeHtml(tool.name)}</th><td>${chip}</td><td>${key}</td></tr>`;
+  // A tool that repeated says why on its own row, so the cause shows without opening anything.
+  const cause =
+    tool.verdict === "DUPLICATES" && tool.repeat_cause
+      ? `<span class="cause">${escapeHtml(tool.repeat_cause)}</span>`
+      : "";
+  return `<tr><th scope="row" class="tool-name">${escapeHtml(tool.name)}${cause}</th><td>${chip}</td><td>${key}</td></tr>`;
 }
 
 /** Who stands behind the report the page shows. */
 export interface VerificationInfo {
   /** A verified token for the server's repository signed this upload. */
   verified: boolean;
+  /** RetrySafe ran this test itself and uploaded it with its own report key. Not a GitHub verification. */
+  runByRetrySafe?: boolean;
   /** Why it is unverified, in plain words. */
   reason: string | null;
   /** The repository the signed token named. Only set when verified. */
@@ -212,10 +321,20 @@ export interface NewerUnverified {
   reason: string | null;
 }
 
+/** The server's other current run: RetrySafe's, when the page shows the signed one, or the reverse. */
+export interface OtherRun {
+  kind: "retrysafe" | "signed";
+  reportId: string;
+  result: Verdict;
+  createdAt: string;
+}
+
 export interface PageData {
   report: StoredReport;
   verification: VerificationInfo;
   newerUnverified: NewerUnverified | null;
+  /** Set when the server has both a RetrySafe run and a signed run and the page shows one. */
+  otherRun?: OtherRun | null;
   reportId: string;
   createdAt: string;
   displayName: string;
@@ -247,6 +366,7 @@ export const RESULT_PARTS_STYLE = `
 .rp-table td,.rp-table th{padding:14px 18px;border-top:1px solid var(--ink)}
 .rp-table thead th{border-top:0}
 .rp-table .tool-name{font-family:var(--mono);font-weight:500;font-size:15px;overflow-wrap:anywhere}
+.rp-table .tool-name .cause{display:block;font-family:var(--sans);font-weight:400;font-size:15px;margin-top:6px;overflow-wrap:normal}
 .rp-checks{margin-top:20px}
 .rp-checks h3{margin:24px 0 10px}
 .rp-checks summary{justify-content:space-between;gap:16px}
@@ -260,7 +380,7 @@ export const RESULT_PARTS_STYLE = `
 .facts dd{margin:0;overflow-wrap:anywhere;color:var(--ink)}
 .note{color:var(--muted);font-size:15px}
 @media (min-width:40rem){.facts{grid-template-columns:repeat(3,1fr)}}
-@media (max-width:560px){.rp-sum,.rp-repro{padding:20px}}
+@media (max-width:560px){.rp-sum,.rp-repro{padding:20px}.rp-table table{min-width:0;font-size:15px}.rp-table td,.rp-table th{padding:10px 8px}.rp-table thead th{overflow-wrap:anywhere;hyphens:auto}.rp-table .tool-name{font-size:12px}}
 `;
 
 /** Rules for the server result page, added to the shared style. */
@@ -299,9 +419,15 @@ function renderTrust(
   verification: VerificationInfo,
   newer: NewerUnverified | null,
   baseUrl: string,
+  other: OtherRun | null = null,
+  slug = "",
 ): string {
   const parts: string[] = [];
-  if (verification.verified) {
+  if (verification.runByRetrySafe) {
+    parts.push(
+      `<div class="trust trust-ok" role="note"><p><strong>Run by RetrySafe.</strong> RetrySafe ran this test itself and uploaded the result with its own key. The people who make this server did not run it or sign it.</p><p class="small">This page shows the newer of RetrySafe's run and the server's own GitHub-signed run. The badge follows the signed run.</p></div>`,
+    );
+  } else if (verification.verified) {
     const run = verification.runId ? `, run ${escapeHtml(verification.runId)}` : "";
     const ref = verification.workflowRef
       ? `<p class="small">Workflow: ${escapeHtml(verification.workflowRef)}${run}</p>`
@@ -315,6 +441,17 @@ function renderTrust(
       `<div class="trust trust-no" role="note"><p><strong>${escapeHtml(UNVERIFIED_HEADLINE)}.</strong> Nothing proves who ran this test, and it does not set this server's badge.</p>${why}</div>`,
     );
   }
+  if (other) {
+    const verdict = VERDICT_COPY[other.result]?.headline ?? "Not stated";
+    const url = `${baseUrl}/report/${encodeURIComponent(slug)}?r=${encodeURIComponent(other.reportId)}`;
+    const what =
+      other.kind === "signed"
+        ? "A run signed by the server's own GitHub repository"
+        : "A run by RetrySafe";
+    parts.push(
+      `<div class="trust trust-ok" role="note"><p><strong>${escapeHtml(what)} is also on file.</strong> It said: ${escapeHtml(verdict)}. It was uploaded at ${escapeHtml(formatUtc(other.createdAt))}. <a href="${escapeHtml(url)}">See that run</a>.</p></div>`,
+    );
+  }
   if (newer) {
     const verdict = VERDICT_COPY[newer.result]?.headline ?? "Not stated";
     const url = `${baseUrl}/v1/reports/${encodeURIComponent(newer.reportId)}`;
@@ -325,12 +462,45 @@ function renderTrust(
   return parts.join("\n");
 }
 
-/** How many of the tools that could be tested ran a second time when the reply was lost. */
-export function countTools(report: StoredReport): { repeated: number; tested: number } {
-  const tested = report.tools.filter((t) => t.verdict === "SAFE" || t.verdict === "DUPLICATES");
+/** What happened to one tool, in the four ways a report can say it. */
+export type ToolKind = "repeats" | "safe" | "unclear" | "could-not";
+
+/**
+ * An Unclear tool is one the scan could not judge because it could not count what a second request
+ * did; its reason starts with "Unclear:" (packages/tester reporter.ts). Any other untestable tool
+ * could not be tested at all, for example because no arguments the tool accepted could be made.
+ */
+export function toolKind(tool: Pick<ToolRecord, "verdict" | "verdict_reason">): ToolKind {
+  if (tool.verdict === "DUPLICATES") return "repeats";
+  if (tool.verdict === "SAFE") return "safe";
+  return (tool.verdict_reason ?? "").startsWith("Unclear:") ? "unclear" : "could-not";
+}
+
+export interface ToolCounts {
+  /** Tools that ran a second time. */
+  repeated: number;
+  /** Tools that could be tested: safe or repeating. */
+  tested: number;
+  safe: number;
+  unclear: number;
+  couldNot: number;
+  /** Every tool the scan tried. */
+  total: number;
+}
+
+/** How many of the tools the scan tried ran a second time when the reply was lost, and the rest. */
+export function countTools(report: StoredReport): ToolCounts {
+  const kinds = report.tools.map(toolKind);
+  const n = (k: ToolKind) => kinds.filter((x) => x === k).length;
+  const repeated = n("repeats");
+  const safe = n("safe");
   return {
-    repeated: tested.filter((t) => t.verdict === "DUPLICATES").length,
-    tested: tested.length,
+    repeated,
+    tested: repeated + safe,
+    safe,
+    unclear: n("unclear"),
+    couldNot: n("could-not"),
+    total: kinds.length,
   };
 }
 
@@ -338,25 +508,58 @@ function toolWord(n: number): string {
   return n === 1 ? "tool" : "tools";
 }
 
-export function summaryBlock(report: StoredReport): string {
+/** "4 were unclear, and 1 could not be tested": the tools that did not repeat, said once, zeros left out. */
+function restClause(c: ToolCounts): string {
+  const parts: string[] = [];
+  if (c.safe > 0) parts.push(`${c.safe} ${c.safe === 1 ? "was" : "were"} safe`);
+  if (c.unclear > 0) parts.push(`${c.unclear} ${c.unclear === 1 ? "was" : "were"} unclear`);
+  if (c.couldNot > 0) parts.push(`${c.couldNot} could not be tested`);
+  if (parts.length === 0) return "";
+  const last = parts[parts.length - 1];
+  const joined = parts.length === 1 ? last : `${parts.slice(0, -1).join(", ")}, and ${last}`;
+  return `${joined}.`;
+}
+
+/** `cliName: false` leaves out the line that names the command-line tool's own label (a scan buyer has no use for it). */
+/**
+ * `providerNote` replaces the sentence about the stand-in provider (the sample runs against the demo
+ * server's own provider). `advice: "short"` gives one line per cause, for a page whose What to do has the steps.
+ */
+export function summaryBlock(
+  report: StoredReport,
+  opts: { cliName?: boolean; providerNote?: string | undefined; advice?: "full" | "short" } = {},
+): string {
+  const cli =
+    opts.cliName === false
+      ? ""
+      : `<p class="small">In the command-line tool this result is called ${escapeHtml(report.result)}.</p>`;
   const verdict = VERDICT_COPY[report.result] ?? VERDICT_COPY.UNTESTABLE;
-  const { repeated, tested } = countTools(report);
+  const counts = countTools(report);
+  const { repeated, tested, total } = counts;
   const reason = report.verdict_reason
     ? `<p class="note">${escapeHtml(report.verdict_reason)}</p>`
     : "";
-  if (report.result === "DUPLICATES" && tested > 0) {
-    return `<p class="big"><span class="n">${repeated} of ${tested} ${toolWord(tested)}</span> ran a second time when the reply was lost.</p>
-<p>${escapeHtml(STAND_IN_NOTE)}</p>
-${reason}`;
+  if (report.result === "DUPLICATES" && repeated > 0) {
+    const lead = `<span class="n">${repeated} of the ${total} ${toolWord(total)} tested</span> ran a second time when the reply was lost.`;
+    const rest = restClause(counts);
+    return `<p class="big">${lead}${rest === "" ? "" : ` ${escapeHtml(rest)}`}</p>
+<p>${escapeHtml(opts.providerNote ?? STAND_IN_NOTE)}</p>
+${adviceParagraphs(repeatGroups(report), opts.advice === "short")}
+${reason}
+${cli}`;
   }
   if (report.result === "SAFE" && tested > 0) {
-    return `<p class="big"><span class="ok">None of the ${tested} ${toolWord(tested)}</span> ran a second time when the reply was lost.</p>
+    const rest = tested === total ? "" : restClause({ ...counts, safe: 0 });
+    const lead = tested === total ? tested : total;
+    return `<p class="big"><span class="ok">None of the ${lead} ${toolWord(lead)}</span> ${tested === total ? "" : "tested "}ran a second time when the reply was lost.${rest === "" ? "" : ` ${escapeHtml(rest)}`}</p>
 <p>${escapeHtml(verdict.detail)}</p>
-${reason}`;
+${reason}
+${cli}`;
   }
   return `<p class="big">${escapeHtml(verdict.headline)}.</p>
 <p>${escapeHtml(verdict.detail)}</p>
-${reason}`;
+${reason}
+${cli}`;
 }
 
 /** The "Each tool" table: one row per tool with its Repeats, Safe or Unclear chip. */
@@ -384,7 +587,7 @@ export type ReproduceTarget =
  * PyPI package with `uvx`, a GitHub release with `npx -y github:owner/repo#tag`.
  */
 export function reproduceCommand(target: ReproduceTarget): string {
-  const test = "npx retrysafe test --";
+  const test = "npx -y @retrysafe/cli test --";
   switch (target.source) {
     case "npm":
       return `${test} npx -y ${target.name}@${target.version}`;
@@ -395,11 +598,15 @@ export function reproduceCommand(target: ReproduceTarget): string {
   }
 }
 
-export function renderReproduce(command: string): string {
+export const REPRODUCE_HINT_HTML =
+  "Everything after <code>--</code> is the command that starts the server.";
+
+/** `hintHtml` is trusted markup written in code, never stored text. */
+export function renderReproduce(command: string, hintHtml: string = REPRODUCE_HINT_HTML): string {
   return `<div class="rp-repro">
 <strong>Reproduce this</strong>
 <code class="cmd">${escapeHtml(command)}</code>
-<p class="hint">Everything after <code>--</code> is the command that starts the server.</p>
+<p class="hint">${hintHtml}</p>
 </div>`;
 }
 
@@ -413,6 +620,7 @@ export function renderReportPage(data: PageData): string {
     baseUrl,
     verification,
     newerUnverified,
+    otherRun,
   } = data;
   const slug = report.server.slug;
   const verdict = VERDICT_COPY[report.result] ?? VERDICT_COPY.UNTESTABLE;
@@ -458,9 +666,26 @@ ${report.tools.map(renderTool).join("")}
       : "";
   const jsonUrl = `${baseUrl}/v1/reports/${encodeURIComponent(reportId)}`;
   const testedDay = escapeHtml(formatUtcDate(report.generated_at));
-  const who = verification.verified
-    ? "Signed run from the server's own repository"
-    : "Unverified upload: nothing proves who ran it";
+  const runByRetrySafe = verification.runByRetrySafe === true;
+  const who = runByRetrySafe
+    ? "Run by RetrySafe"
+    : verification.verified
+      ? "Signed run from the server's own repository"
+      : "Unverified upload: nothing proves who ran it";
+  // A Run by RetrySafe page has no badge: the badge is the server's own, set by its own signed run.
+  const heroBadge = runByRetrySafe
+    ? ""
+    : `<div class="badge"><img src="/badge/${encodeURIComponent(slug)}.svg" alt="${escapeHtml(badgeAlt)}" width="${Math.round((28 * 56) / 20)}" height="28"></div>`;
+  const badgeSection = runByRetrySafe
+    ? ""
+    : `<section class="rp-sec" aria-labelledby="badge">
+<h2 id="badge">Add the badge to your README</h2>
+<code class="snippet">${escapeHtml(embed)}</code>
+</section>
+`;
+  const closing = runByRetrySafe
+    ? "RetrySafe ran this test itself with the harness version above."
+    : `${verification.verified ? "This report was uploaded by a signed GitHub Actions run in the server's repository." : "This report was submitted by whoever ran the test, and nothing proves who that was."} RetrySafe has not independently re-run it.`;
 
   const body = `<section class="rp-hero on-dark">
 <div class="x">
@@ -469,12 +694,12 @@ ${report.tools.map(renderTool).join("")}
 <h1>${escapeHtml(displayName)} <span class="ver">${escapeHtml(report.server.version)}</span></h1>
 <p class="sub">${escapeHtml(who)} · tested <time datetime="${escapeHtml(report.generated_at)}">${testedDay}</time></p>
 </div>
-<div class="badge"><img src="/badge/${encodeURIComponent(slug)}.svg" alt="${escapeHtml(badgeAlt)}" width="${Math.round((28 * 56) / 20)}" height="28"></div>
+${heroBadge}
 </div>
 </section>
 
 <div class="rp-sec">
-${renderTrust(verification, newerUnverified, baseUrl)}
+${renderTrust(verification, newerUnverified, baseUrl, otherRun ?? null, slug)}
 ${repoLink}
 <div class="rp-box">
 <div class="rp-sum">
@@ -495,12 +720,7 @@ ${checks}
 <p>AI agents often try an action again when they do not get a reply. If the first attempt actually worked, the retry does it twice. We simulate that: the server does the action, the reply disappears, and the agent asks again. Then we count what really happened.</p>
 </section>
 
-<section class="rp-sec" aria-labelledby="badge">
-<h2 id="badge">Add the badge to your README</h2>
-<code class="snippet">${escapeHtml(embed)}</code>
-</section>
-
-<section class="rp-sec" aria-labelledby="details">
+${badgeSection}<section class="rp-sec" aria-labelledby="details">
 <h2 id="details">Report details</h2>
 <ul>
 <li>Tested at: <time datetime="${escapeHtml(report.generated_at)}">${escapeHtml(formatUtc(report.generated_at))}</time></li>
@@ -511,12 +731,12 @@ ${harnessLine}
 <li>Report ID: ${escapeHtml(reportId)}</li>
 <li><a href="${escapeHtml(jsonUrl)}">This report as JSON</a></li>
 </ul>
-<p class="small">${verification.verified ? "This report was uploaded by a signed GitHub Actions run in the server's repository." : "This report was submitted by whoever ran the test, and nothing proves who that was."} RetrySafe has not independently re-run it. It stores test results only: no arguments, responses or secrets. <a href="${LIMITS_PAGE}">What RetrySafe does not promise</a>.</p>
+<p class="small">${closing} It stores test results only: no arguments, responses or secrets. <a href="${LIMITS_PAGE}">What RetrySafe does not promise</a>.</p>
 </section>
 
 <section class="rp-sec rp-end" aria-label="Maintain this server">
 <div class="rp-cta">
-<div class="t"><strong>Maintain this server?</strong><span>Run the free test in your own CI, fix what it finds, and this page and the badge update themselves.</span></div>
+<div class="t"><strong>Maintain this server?</strong><span>${runByRetrySafe ? "Run the free test in your own CI, fix what it finds, and get a badge for your README." : "Run the free test in your own CI, fix what it finds, and this page and the badge update themselves."}</span></div>
 <a class="btn" href="/docs#github-action">Set up the test in CI</a>
 </div>
 </section>`;

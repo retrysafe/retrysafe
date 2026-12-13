@@ -23,7 +23,7 @@
       "@retrysafe/tester": ["./packages/tester/src/index.ts"],
       "@retrysafe/proxy": ["./packages/proxy/src/index.ts"],
       "@retrysafe/sdk": ["./packages/sdk/src/index.ts"],
-      "retrysafe": ["./packages/cli/src/index.ts"]
+      "@retrysafe/cli": ["./packages/cli/src/index.ts"]
     }
   }
 }

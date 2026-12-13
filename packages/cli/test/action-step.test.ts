@@ -1,5 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -66,6 +73,7 @@ function runStep(inputs: Record<string, string>) {
       RS_THROUGH_RUNTIME: "false",
       RS_OUT: "retrysafe-report",
       RS_CLI_PATH: CLI_BIN,
+      RS_CLI_VERSION: "0.1.0",
       RS_COMMAND: "",
       ...inputs,
     },
@@ -161,5 +169,61 @@ describe("the GitHub Action's test step", () => {
     expect(run.log).not.toContain("refusing to start");
     expect(existsSync(log), `the server was started: ${run.log}`).toBe(true);
     expect(run.outputs).toContain("verdict=UNTESTABLE");
+  });
+});
+
+/** A folder with an `npx` that only writes down its arguments. Nothing is downloaded. */
+function stubNpx(): { bin: string; log: string } {
+  const folder = mkdtempSync(join(tmpdir(), "retrysafe-action-npx-"));
+  const log = join(folder, "npx.log");
+  writeFileSync(join(folder, "npx"), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${log}"\nexit 0\n`);
+  chmodSync(join(folder, "npx"), 0o755);
+  return { bin: folder, log };
+}
+
+describe("the GitHub Action's choice of command line", () => {
+  it("with no cli-path it runs the published package at the exact version, through npx", () => {
+    const { spy, log } = spyAndLog();
+    const npx = stubNpx();
+    const run = runStep({
+      RS_CLI_PATH: "",
+      RS_CLI_VERSION: "0.1.0",
+      PATH: `${npx.bin}:${process.env.PATH ?? ""}`,
+      RS_COMMAND: `${process.execPath} ${spy} ${log}`,
+    });
+    const called = readFileSync(npx.log, "utf8");
+    expect(called).toMatch(/^--yes @retrysafe\/cli@0\.1\.0 test --out retrysafe-report -- /);
+    expect(run.outputs).toContain("verdict=SAFE");
+  });
+
+  it.each(["latest", "^0.1.0", "0.1", "0.1.0 && echo hi", ""])(
+    "with no cli-path and the version %j it stops with ERROR and runs nothing",
+    (version) => {
+      const { spy, log } = spyAndLog();
+      const npx = stubNpx();
+      const run = runStep({
+        RS_CLI_PATH: "",
+        RS_CLI_VERSION: version,
+        PATH: `${npx.bin}:${process.env.PATH ?? ""}`,
+        RS_COMMAND: `${process.execPath} ${spy} ${log}`,
+      });
+      expect(run.outputs).toContain("verdict=ERROR");
+      expect(run.outputs).toContain("exit-code=2");
+      expect(run.log).toContain("exact version");
+      expect(existsSync(npx.log), "npx was not called").toBe(false);
+      expect(existsSync(log), "the server was never started").toBe(false);
+    },
+  );
+
+  it("with a cli-path it runs that file and does not call npx, whatever the version says", () => {
+    const { spy, log } = spyAndLog();
+    const npx = stubNpx();
+    runStep({
+      RS_CLI_VERSION: "latest",
+      PATH: `${npx.bin}:${process.env.PATH ?? ""}`,
+      RS_COMMAND: `${process.execPath} ${spy} ${log}`,
+    });
+    expect(existsSync(npx.log), "npx was not called").toBe(false);
+    expect(existsSync(log), "the server was started through the built command line").toBe(true);
   });
 });

@@ -32,6 +32,7 @@ import { scanForPrivateData } from "./privacy.ts";
 import {
   type BadgeState,
   type NewerUnverified,
+  type OtherRun,
   renderBadge,
   renderNotFoundPage,
   renderReportPage,
@@ -76,7 +77,16 @@ export interface Env {
    * page leaves out the report link.
    */
   REPORT_PUBLISHED?: string;
+  /**
+   * RetrySafe's own report key. Set it as a secret, never as a plain variable. An upload that sends
+   * exactly this value in the `x-retrysafe-report-key` header is stored as "Run by RetrySafe". With
+   * it unset or empty no upload can claim that, and any upload that sends the header is refused.
+   */
+  RETRYSAFE_REPORT_KEY?: string;
 }
+
+/** The header that carries the report key. */
+export const REPORT_KEY_HEADER = "x-retrysafe-report-key";
 
 export interface HandlerOptions {
   /** Clock in milliseconds. Tests pin it. */
@@ -143,6 +153,9 @@ function html(status: number, body: string, cache: string): Response {
   });
 }
 
+/** The store's own page response (its headers and security policy). The private site's report preview reuses it. */
+export { html as storeHtmlResponse };
+
 function positiveInt(value: string | undefined, fallback: number): number {
   const n = Number.parseInt(value ?? "", 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
@@ -165,6 +178,31 @@ function bytesToHex(bytes: Uint8Array): string {
 async function sha256Hex(text: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return bytesToHex(new Uint8Array(digest));
+}
+
+/**
+ * The id of a Run by RetrySafe report: the first 24 hex digits of the SHA-256 of the stored report
+ * text, so the same result always has the same id. The report article can name its reports before
+ * they are uploaded, and uploading the same result twice stores it once. Anonymous uploads keep
+ * random ids, so nobody else can pick an id for these. scripts/build-report-preview.mjs computes
+ * the same value.
+ */
+export async function contentReportId(report: unknown): Promise<string> {
+  return `rpt_${(await sha256Hex(JSON.stringify(report))).slice(0, 24)}`;
+}
+
+/** Compares two secrets without stopping at the first difference: both are hashed, then every byte is compared. */
+async function secretsMatch(given: string, expected: string): Promise<boolean> {
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest("SHA-256", enc.encode(given)),
+    crypto.subtle.digest("SHA-256", enc.encode(expected)),
+  ]);
+  const x = new Uint8Array(a);
+  const y = new Uint8Array(b);
+  let diff = x.length ^ y.length;
+  for (let i = 0; i < x.length; i++) diff |= (x[i] ?? 0) ^ (y[i] ?? 0);
+  return diff === 0;
 }
 
 function newReportId(): string {
@@ -261,7 +299,7 @@ interface Verification {
   runId: string | null;
 }
 
-const NO_TOKEN_REASON =
+export const NO_TOKEN_REASON =
   "No GitHub Actions identity token came with this upload, so nothing proves who ran the test.";
 
 /**
@@ -337,6 +375,25 @@ async function ingest(
     );
   }
 
+  // The report key, if one was sent. A wrong key is refused outright, never stored as anonymous.
+  let runByRetrySafe = false;
+  const givenKey = request.headers.get(REPORT_KEY_HEADER);
+  if (givenKey !== null) {
+    const expected = env.RETRYSAFE_REPORT_KEY;
+    const ok =
+      expected !== undefined && expected !== "" && (await secretsMatch(givenKey, expected));
+    if (!ok) {
+      return errorResponse(
+        401,
+        "report_key_refused",
+        "The report key was not accepted.",
+        undefined,
+        rateHeaders,
+      );
+    }
+    runByRetrySafe = true;
+  }
+
   const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
   if (!contentType.startsWith("application/json")) {
     return errorResponse(
@@ -397,9 +454,62 @@ async function ingest(
   }
 
   const report = validation.report;
-  const id = newReportId();
   const createdAt = new Date(nowMs).toISOString();
 
+  if (runByRetrySafe) {
+    // RetrySafe's own upload. The key stands in for the GitHub token, so no token is read. The id
+    // comes from the content, so uploading the same result again stores it once. The server's
+    // report, name and "Run by RetrySafe" pointer are set here and only here (or by a later upload
+    // with the key).
+    const ownId = await contentReportId(report);
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT OR IGNORE INTO reports (id, server_slug, server_version, result, scenarios_json,
+                                        created_at, repository, verified, verification_reason,
+                                        workflow_ref, run_id, run_by_retrysafe)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULL, NULL, NULL, 1)`,
+      ).bind(
+        ownId,
+        report.server.slug,
+        report.server.version,
+        report.result,
+        JSON.stringify(report),
+        createdAt,
+        report.repository ?? null,
+      ),
+      env.DB.prepare(
+        `INSERT INTO servers (slug, display_name, repo_url, latest_report_id, latest_retrysafe_report_id)
+         VALUES (?, ?, NULL, ?, ?)
+         ON CONFLICT (slug) DO UPDATE SET
+           display_name = CASE WHEN servers.latest_verified_report_id IS NULL
+                               THEN excluded.display_name ELSE servers.display_name END,
+           latest_report_id = excluded.latest_report_id,
+           latest_retrysafe_report_id = excluded.latest_retrysafe_report_id`,
+      ).bind(report.server.slug, report.server.name, ownId, ownId),
+    ]);
+    const stored = await env.DB.prepare("SELECT created_at FROM reports WHERE id = ?")
+      .bind(ownId)
+      .first<{ created_at: string }>();
+    const ownBase = baseUrl(request, env);
+    const ownSlug = encodeURIComponent(report.server.slug);
+    return json(
+      201,
+      {
+        id: ownId,
+        slug: report.server.slug,
+        result: report.result,
+        created_at: stored?.created_at ?? createdAt,
+        verified: false,
+        run_by_retrysafe: true,
+        report_url: `${ownBase}/report/${ownSlug}?r=${ownId}`,
+        badge_url: `${ownBase}/badge/${ownSlug}.svg`,
+        json_url: `${ownBase}/v1/reports/${ownId}`,
+      },
+      { ...rateHeaders, location: `${ownBase}/v1/reports/${ownId}` },
+    );
+  }
+
+  const id = newReportId();
   let verification = await verifyUpload(request, env, nowMs, report.repository, jwks);
 
   // A server name is bound to one repository: the first verified upload for the slug records it,
@@ -448,8 +558,10 @@ async function ingest(
       `INSERT INTO servers (slug, display_name, repo_url, latest_report_id) VALUES (?, ?, ?, ?)
        ON CONFLICT (slug) DO UPDATE SET
          display_name = CASE WHEN servers.latest_verified_report_id IS NULL
+                                  AND servers.latest_retrysafe_report_id IS NULL
                              THEN excluded.display_name ELSE servers.display_name END,
-         latest_report_id = excluded.latest_report_id`,
+         latest_report_id = CASE WHEN servers.latest_retrysafe_report_id IS NULL
+                                 THEN excluded.latest_report_id ELSE servers.latest_report_id END`,
     ).bind(report.server.slug, report.server.name, null, id),
   ];
   if (verification.verified && repoKey !== null) {
@@ -457,7 +569,9 @@ async function ingest(
     // bind the slug.
     statements.push(
       env.DB.prepare(
-        `UPDATE servers SET repository = ?, repo_url = ?, display_name = ?,
+        `UPDATE servers SET repository = ?,
+                            repo_url = ?,
+                            display_name = ?,
                             latest_verified_report_id = ?
           WHERE slug = ? AND (repository IS NULL OR repository = ?)`,
       ).bind(
@@ -537,26 +651,87 @@ interface LatestRow {
   repository: string | null;
   workflow_ref: string | null;
   run_id: string | null;
+  run_by_retrysafe: number;
+  rs_id: string | null;
+  rs_result: string | null;
+  rs_created_at: string | null;
+  rv_id: string | null;
+  rv_result: string | null;
+  rv_created_at: string | null;
 }
 
 /**
- * The report a server's page shows: its latest VERIFIED upload, or, when none has ever been
- * verified, its latest upload (shown with an "Unverified" notice).
+ * The report a server's page shows: the one that ran later of its Run by RetrySafe report and its latest
+ * GitHub-signed (verified) report (by each report's own run time, not upload time), and, when both exist, a link to the other. With neither, its
+ * latest upload (shown with an "Unverified" notice). With `pinnedId`, exactly that report (it must
+ * belong to the server). The choice is made from stored data only, so it does not depend on the
+ * order uploads arrived in. On a tie the maintainer's signed run is shown.
  */
-async function latestFor(env: Env, slug: string): Promise<LatestRow | null> {
+async function latestFor(env: Env, slug: string, pinnedId?: string): Promise<LatestRow | null> {
+  const chosen = pinnedId ?? (await newerRunId(env, slug));
   return env.DB.prepare(
     `SELECT s.slug AS slug, s.display_name AS display_name, s.repo_url AS repo_url,
             s.latest_report_id AS latest_report_id,
             r.id AS report_id, r.result AS result, r.scenarios_json AS scenarios_json,
             r.created_at AS created_at, r.verified AS verified,
             r.verification_reason AS verification_reason, s.repository AS repository,
-            r.workflow_ref AS workflow_ref, r.run_id AS run_id
+            r.workflow_ref AS workflow_ref, r.run_id AS run_id,
+            r.run_by_retrysafe AS run_by_retrysafe,
+            rs.id AS rs_id, rs.result AS rs_result, rs.created_at AS rs_created_at,
+            rv.id AS rv_id, rv.result AS rv_result, rv.created_at AS rv_created_at
        FROM servers s
-       JOIN reports r ON r.id = COALESCE(s.latest_verified_report_id, s.latest_report_id)
+       LEFT JOIN reports rs ON rs.id = s.latest_retrysafe_report_id AND rs.server_slug = s.slug
+       LEFT JOIN reports rv ON rv.id = s.latest_verified_report_id AND rv.server_slug = s.slug
+       JOIN reports r ON r.id = COALESCE(
+              ?,
+              CASE WHEN rs.id IS NOT NULL AND rv.id IS NULL THEN rs.id END,
+              rv.id,
+              s.latest_report_id)
+                     AND r.server_slug = s.slug
+      WHERE s.slug = ?`,
+  )
+    .bind(chosen ?? null, slug)
+    .first<LatestRow>();
+}
+
+/**
+ * When a server has both a RetrySafe run and a signed run, the id of the one that RAN later.
+ * Each report's own run time (its generated_at) decides, never later than the time it was
+ * uploaded (a report cannot claim to have run in the future). A report with no usable run time
+ * counts as run when it was uploaded. On a tie the maintainer's signed run wins. Null when the
+ * server does not have both, so the caller falls back to its other rules.
+ */
+async function newerRunId(env: Env, slug: string): Promise<string | null> {
+  const r = await env.DB.prepare(
+    `SELECT rs.id AS rs_id, rs.created_at AS rs_created,
+            json_extract(rs.scenarios_json, '$.generated_at') AS rs_gen,
+            rv.id AS rv_id, rv.created_at AS rv_created,
+            json_extract(rv.scenarios_json, '$.generated_at') AS rv_gen
+       FROM servers s
+       JOIN reports rs ON rs.id = s.latest_retrysafe_report_id AND rs.server_slug = s.slug
+       JOIN reports rv ON rv.id = s.latest_verified_report_id AND rv.server_slug = s.slug
       WHERE s.slug = ?`,
   )
     .bind(slug)
-    .first<LatestRow>();
+    .first<{
+      rs_id: string;
+      rs_created: string;
+      rs_gen: unknown;
+      rv_id: string;
+      rv_created: string;
+      rv_gen: unknown;
+    }>();
+  if (!r) return null;
+  if (r.rs_id === r.rv_id) return r.rv_id;
+  return ranAt(r.rs_gen, r.rs_created) > ranAt(r.rv_gen, r.rv_created) ? r.rs_id : r.rv_id;
+}
+
+/** A report's run time in ms: its own generated_at, capped at its upload time; else the upload time. */
+function ranAt(generated: unknown, uploaded: string): number {
+  const up = Date.parse(uploaded);
+  const gen = typeof generated === "string" ? Date.parse(generated) : Number.NaN;
+  if (Number.isNaN(gen)) return up;
+  return Number.isNaN(up) ? gen : Math.min(gen, up);
 }
 
 function parseStored(text: string): StoredReport | null {
@@ -581,13 +756,24 @@ async function reportPage(request: Request, env: Env, rawSlug: string): Promise<
   if (slug === null || !SLUG_PATTERN.test(slug)) {
     return html(404, renderNotFoundPage(), "public, max-age=60");
   }
-  const row = await latestFor(env, slug);
+  // `?r=<report id>` pins the page to exactly that report, whatever was uploaded since. The report
+  // article and /results link this way.
+  const pin = new URL(request.url).searchParams.get("r");
+  if (pin !== null && !REPORT_ID.test(pin)) {
+    return html(404, renderNotFoundPage(), "public, max-age=60");
+  }
+  const row = await latestFor(env, slug, pin ?? undefined);
   const report = row ? parseStored(row.scenarios_json) : null;
   if (!row || !report) return html(404, renderNotFoundPage(), "public, max-age=60");
 
   // The page shows the verified report. If a newer upload arrived that is not verified, say so.
   let newerUnverified: NewerUnverified | null = null;
-  if (row.verified === 1 && row.latest_report_id && row.latest_report_id !== row.report_id) {
+  if (
+    pin === null &&
+    row.verified === 1 &&
+    row.latest_report_id &&
+    row.latest_report_id !== row.report_id
+  ) {
     const newer = await env.DB.prepare(
       `SELECT id, result, created_at, verification_reason FROM reports WHERE id = ? AND verified = 0`,
     )
@@ -607,8 +793,34 @@ async function reportPage(request: Request, env: Env, rawSlug: string): Promise<
       };
     }
   }
-  const verification: VerificationInfo =
-    row.verified === 1
+  const runByRetrySafe = row.run_by_retrysafe === 1;
+  // When the server has both a RetrySafe run and a maintainer's signed run, the unpinned page shows
+  // the newer one and links to the other.
+  let otherRun: OtherRun | null = null;
+  if (pin === null && row.rs_id && row.rv_id && row.rs_id !== row.rv_id) {
+    const shownIsRetrySafe = row.report_id === row.rs_id;
+    const id = shownIsRetrySafe ? row.rv_id : row.rs_id;
+    const result = shownIsRetrySafe ? row.rv_result : row.rs_result;
+    const at = shownIsRetrySafe ? row.rv_created_at : row.rs_created_at;
+    if (at && (VERDICTS as readonly string[]).includes(result ?? "")) {
+      otherRun = {
+        kind: shownIsRetrySafe ? "signed" : "retrysafe",
+        reportId: id,
+        result: result as Verdict,
+        createdAt: at,
+      };
+    }
+  }
+  const verification: VerificationInfo = runByRetrySafe
+    ? {
+        verified: false,
+        runByRetrySafe: true,
+        reason: null,
+        repository: null,
+        workflowRef: null,
+        runId: null,
+      }
+    : row.verified === 1
       ? {
           verified: true,
           reason: null,
@@ -629,10 +841,12 @@ async function reportPage(request: Request, env: Env, rawSlug: string): Promise<
       report,
       verification,
       newerUnverified,
+      otherRun,
       reportId: row.report_id,
       createdAt: row.created_at,
-      displayName: row.display_name,
-      repoUrl: row.repo_url,
+      // A pinned page names the server as that report did. A Run by RetrySafe page has no source link.
+      displayName: pin === null && !runByRetrySafe ? row.display_name : report.server.name,
+      repoUrl: runByRetrySafe ? null : row.repo_url,
       baseUrl: baseUrl(request, env),
       reportPublished: reportPublished(env),
     }),
@@ -695,19 +909,22 @@ interface IndexRow {
   server_version: string;
   result: string;
   created_at: string;
-  verified: number;
+  report_id: string;
 }
 
 const INDEX_LIMIT = 500;
 
 async function resultsIndex(request: Request, env: Env): Promise<Response> {
-  // The same row the per-server page shows: the latest verified report, else the latest upload.
+  // Only the report's own results: servers with a Run by RetrySafe report, each pinned to that
+  // report by id. Uploads by others are not listed here (each is still at /report/<name>).
   const { results } = await env.DB.prepare(
-    `SELECT s.slug AS slug, s.display_name AS display_name, r.server_version AS server_version,
-            r.result AS result, r.created_at AS created_at, r.verified AS verified
+    `SELECT s.slug AS slug, COALESCE(json_extract(r.scenarios_json, '$.server.name'), s.display_name) AS display_name,
+            r.id AS report_id,
+            r.server_version AS server_version, r.result AS result, r.created_at AS created_at
        FROM servers s
-       JOIN reports r ON r.id = COALESCE(s.latest_verified_report_id, s.latest_report_id)
-      ORDER BY s.display_name COLLATE NOCASE, s.slug
+       JOIN reports r ON r.id = s.latest_retrysafe_report_id AND r.server_slug = s.slug
+      WHERE r.run_by_retrysafe = 1
+      ORDER BY display_name COLLATE NOCASE, s.slug
       LIMIT ${INDEX_LIMIT}`,
   ).all<IndexRow>();
   const rows: ResultRow[] = results.map((row) => ({
@@ -715,7 +932,9 @@ async function resultsIndex(request: Request, env: Env): Promise<Response> {
     displayName: row.display_name,
     version: row.server_version,
     result: (VERDICTS as readonly string[]).includes(row.result) ? (row.result as Verdict) : null,
-    verified: row.verified === 1,
+    verified: false,
+    runByRetrySafe: true,
+    reportId: row.report_id,
     createdAt: row.created_at,
   }));
   return html(
@@ -732,7 +951,7 @@ async function reportJson(env: Env, rawId: string): Promise<Response> {
   }
   const row = await env.DB.prepare(
     `SELECT id, server_slug, server_version, result, scenarios_json, created_at,
-            verified, verification_reason, workflow_ref, run_id
+            verified, verification_reason, workflow_ref, run_id, run_by_retrysafe
        FROM reports WHERE id = ?`,
   )
     .bind(id)
@@ -747,6 +966,7 @@ async function reportJson(env: Env, rawId: string): Promise<Response> {
       verification_reason: string | null;
       workflow_ref: string | null;
       run_id: string | null;
+      run_by_retrysafe: number;
     }>();
   const report = row ? parseStored(row.scenarios_json) : null;
   if (!row || !report) return errorResponse(404, "not_found", "No such report.");
@@ -760,9 +980,13 @@ async function reportJson(env: Env, rawId: string): Promise<Response> {
       created_at: row.created_at,
       // Whether a GitHub Actions run in the server's own repository signed this upload.
       verified: row.verified === 1,
+      // Whether RetrySafe ran this test itself and uploaded it with its own report key.
+      run_by_retrysafe: row.run_by_retrysafe === 1,
       ...(row.verified === 1
         ? { workflow_ref: row.workflow_ref, run_id: row.run_id }
-        : { unverified_reason: row.verification_reason }),
+        : row.run_by_retrysafe === 1
+          ? {}
+          : { unverified_reason: row.verification_reason }),
       report,
     },
     {

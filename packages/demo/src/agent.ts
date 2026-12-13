@@ -1,6 +1,6 @@
 /**
- * The demo's stand-in for an AI agent: a small MCP client that behaves the way the protocol
- * tells a client to. When a reply never arrives, it asks again with a new request.
+ * The demo's stand-in for an AI agent: a small MCP client that behaves the way many clients do
+ * (the specification does not require it). When a reply never arrives, it asks again with a new request.
  *
  * It talks to something that behaves like a server over a `LineSession` (a plain stdio server
  * behind the fault relay, or the RetrySafe runtime in front of one).

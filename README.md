@@ -2,7 +2,7 @@
 
 Never blindly retry a state-changing agent action. Know whether it happened first.
 
-> **Draft.** RetrySafe is not released yet. Nothing here is published to npm, and the hosted pages and badges described later do not exist yet.
+> **Early release (0.1.0).** Expect rough edges. [docs/limits.md](docs/limits.md) says plainly what it does not cover.
 
 ## The problem
 
@@ -15,11 +15,11 @@ The agent does not know. Most agents do the obvious thing and try again. If the 
 RetrySafe handles this in two ways:
 
 - **It tests.** `retrysafe test` loses replies on purpose and tells you whether your server does the action twice.
-- **It protects.** `retrysafe run` sits between your agent and your server. It writes down every action that changes something before it goes out. If a reply is lost, it does not run the action again. It checks with the provider first, and if it still cannot tell, it stops and asks you.
+- **It protects.** `retrysafe run` sits between your agent and your server. It writes down every action that changes something before it goes out. If a reply is lost, RetrySafe never simply runs the action again. If a profile tells it how your server passes the provider's duplicate-protection key (idempotency key), it retries with that same key, and the provider returns the first result instead of acting twice. Otherwise, it stops and asks you.
 
 ## 60-second demo
 
-An agent charges a customer $20. The reply is lost on the way back. The agent asks again, as MCP tells it to. The demo plays that against three setups and counts the charges on a fake Stripe: a plain MCP server (charged twice), the same server with RetrySafe in front (charged once, and the agent is told it cannot tell), and the hardened Stripe server (charged once, and the agent gets the first result back).
+An agent charges a customer $20. The reply is lost on the way back. The agent asks again, as many agents do. The demo plays that against three setups and counts the charges on a fake Stripe: a plain MCP server (charged twice), the same server with RetrySafe in front (charged once, and the agent is told it cannot tell), and the hardened Stripe server (charged once, and the agent gets the first result back).
 
 ```sh
 pnpm install && pnpm build   # once, from a clean checkout
@@ -32,13 +32,15 @@ A recording is in [`docs/demo/duplicate-charge.cast`](docs/demo/duplicate-charge
 
 ## Install
 
-**Not yet published.** When it is, you will run it with no install:
+You need Node 22 or newer. Run it with no install:
 
 ```sh
-npx retrysafe test -- node my-server.js
+npx @retrysafe/cli test -- node my-server.js
 ```
 
-Until then, build it from source. You need Node 22 or newer and pnpm.
+Or install it once with `npm install -g @retrysafe/cli`.
+
+To build it from source instead, you also need pnpm.
 
 ```sh
 git clone https://github.com/retrysafe/retrysafe.git
@@ -48,7 +50,7 @@ pnpm build
 node packages/cli/dist/bin.js --help
 ```
 
-The examples below say `retrysafe`. Until the release, read that as `node packages/cli/dist/bin.js`.
+The examples below say `retrysafe`. If you built from source, read that as `node packages/cli/dist/bin.js`.
 
 ## Test your own server: `retrysafe test`
 
@@ -56,7 +58,7 @@ The examples below say `retrysafe`. Until the release, read that as `node packag
 retrysafe test -- node my-server.js
 ```
 
-Everything after `--` is the command that starts your MCP server over stdio. RetrySafe starts it, finds the tools that change something, and runs ten checks (A to J) on each. The checks lose a reply, send the request again, send it twice at the same moment, kill and restart the server, and more. A fake provider counts what really happened.
+Everything after `--` is the command that starts your MCP server over stdio. RetrySafe starts it, finds the tools that change something, and runs ten checks (A to J) on each. The checks lose a reply, send the request again, send it twice at the same moment, kill and restart the server, and more. A stand-in provider counts what really happened.
 
 Options:
 
@@ -69,17 +71,17 @@ Options:
 | `--env NAME=VALUE` | Give the server one more environment variable. Repeat it for more. |
 | `--pass-env NAME` | Copy one variable from your own environment to the server. Repeat it for more. |
 | `--keep-home` | Give the server your real home folder. By default it gets an empty one (see "What environment the server gets"). Prints a warning. |
-| `--http-fake <provider>` | Watch the server through a web-API fake of `stripe`, `resend`, `github`, `kubernetes`, `shopify` or `generic`. Write `{fake-url}` in an `--env` value to give the server the fake's address. |
+| `--http-fake <provider>` | Watch the server through a web-API stand-in of `stripe`, `resend`, `github`, `kubernetes`, `shopify` or `generic`. Write `{fake-url}` in an `--env` value to give the server the stand-in's address. |
 | `--profile <tool>=<file>` | Use an Effect Profile to say where a tool takes its idempotency key, instead of guessing. Add `:carrier=meta` or `:carrier=arg:<name>` to say how the server receives it. The profile is checked first. Repeat it for more tools. |
 
 Tools that say they are read-only are skipped and listed in the report. Name one with `--tool` to test it anyway. One of the ten checks (J) tests whether a tool that claims to be safe to repeat really is.
 
 ### What your server has to do
 
-The harness never takes the server's word for what it did. It asks a fake provider. So your server has to reach that fake in one of two ways:
+The harness never takes the server's word for what it did. It asks a stand-in provider. So your server has to reach that stand-in in one of two ways:
 
 - **The state file.** The harness sets `RETRYSAFE_FAKE_PROVIDER_STATE` to the path of an empty file. Your server (a test build, a wrapper, a shim around its SDK) appends one JSON line for each change it commits. The line format is in [docs/report-format.md](docs/report-format.md).
-- **The web-API fake.** Start with `--http-fake <provider>` and point the server's base URL at the fake with `--env NAME={fake-url}`. The fake counts every request that would change something. The code is in `packages/tester/src/providers`.
+- **The web-API stand-in.** Start with `--http-fake <provider>` and point the server's base URL at the stand-in with `--env NAME={fake-url}`. The stand-in counts every request that would change something. The code is in `packages/tester/src/providers`.
 
 A server that does neither comes back `UNTESTABLE`. RetrySafe does not guess.
 
@@ -98,7 +100,7 @@ Your server does not get your shell's environment. A provider key exported in yo
 
 So that `npx`, `uvx` and `pip` still start your server quickly, the server is told where your package caches are, and only the caches: `npm_config_cache` (your npm cache folder), and `UV_CACHE_DIR` and `PIP_CACHE_DIR` when those folders exist. Your `.npmrc` is never read: `npm_config_userconfig` points at a file inside the empty home. If a launcher keeps itself in the home folder (pyenv, rbenv, asdf, uv, Volta), either pass its folder on purpose, for example `--pass-env PYENV_ROOT`, or use `--keep-home`. `uv` keeps its Python installs under the home folder, so a server started with `uvx` may fail to start, or `uv` may download a Python again into the empty home.
 
-`--keep-home` gives the server your real `HOME` instead and prints a one-line warning that it can read credential files there. Use it only for a server you have already pointed at a fake provider.
+`--keep-home` gives the server your real `HOME` instead and prints a one-line warning that it can read credential files there. Use it only for a server you have already pointed at a stand-in provider.
 
 This is not a sandbox. A server that looks your home folder up another way (the system user database, or an absolute path such as `/Users/you/.aws`) can still find it. The empty home stops the normal way tools find their credentials, nothing more.
 
@@ -110,7 +112,7 @@ A value that looks like a live provider key is refused with exit code 2 before a
 
 **In the environment** means anything given with `--env` or `--pass-env`, and anything the harness itself sets. **In the tool arguments** means every string value anywhere in the JSON given with `--args` (nested objects and lists too; the JSON keys are not checked), which the harness sends to the tool on every call; a refusal names the JSON path, such as `args.api_key`, and never the value. If the check cannot finish looking, it refuses too and does not let the value through: JSON nested more than 40 levels deep, or one string with more than 64 long runs of letters and digits (more than it decodes), exits 2 and names where, so shorten or flatten that value. A malformed `--args` value is never repeated in the error message. **In the arguments** means the server command and every word after it, wherever the key sits in the word: `--api-key=KEY`, `--api-key KEY` (the value is its own word), `Authorization: Bearer KEY` or a bare `Bearer KEY` (as passed to a stdio bridge such as `mcp-remote --header`), a `Basic` authorization header (base64 of the key), a URL with the key in its query (`?api_key=KEY`) or as its password (`https://user:KEY@host`), a JSON string with the key in it, and any of those percent-encoded. The same shapes apply in all three places, in the same decoded forms, with the same refusal. The message names the variable, the JSON path of a tool argument, or the position of the word in the command (the command itself is word 1) and the flag before it, and never prints the key or any part of it. `--through-runtime` and the GitHub Action's `command` and `args` inputs are checked the same way, before anything starts.
 
-Some keys, such as a Resend key, carry no live or test marker, so RetrySafe cannot tell them apart. If you pass a variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD` or `AUTH`, or a name that points at a credentials file (one containing `CREDENTIALS`, such as `GOOGLE_APPLICATION_CREDENTIALS` or `AWS_SHARED_CREDENTIALS_FILE`, or ending in `_FILE` and also mentioning a key, secret, token, credential or auth), it warns that real calls may reach the real provider unless the server is pointed at the fake provider, and goes ahead. A key like that given in the arguments is not warned about either: use test keys, and point the server at a fake.
+Some keys, such as a Resend key, carry no live or test marker, so RetrySafe cannot tell them apart. If you pass a variable whose name contains `KEY`, `TOKEN`, `SECRET`, `PASSWORD` or `AUTH`, or a name that points at a credentials file (one containing `CREDENTIALS`, such as `GOOGLE_APPLICATION_CREDENTIALS` or `AWS_SHARED_CREDENTIALS_FILE`, or ending in `_FILE` and also mentioning a key, secret, token, credential or auth), it warns that real calls may reach the real provider unless the server is pointed at the stand-in provider, and goes ahead. A key like that given in the arguments is not warned about either: use test keys, and point the server at a stand-in.
 
 ### Reading the result
 
@@ -118,9 +120,9 @@ You get one result for the run:
 
 | Result | Meaning | Exit code |
 |---|---|---|
-| `SAFE` | At least one tool was tested, and none of them did an action twice after a lost reply. | 0 |
-| `DUPLICATES` | At least one action happened more than once. | 1 |
-| `UNTESTABLE` | There was nothing to test, the server would not start, or there was no way to see what it did. | 3 |
+| `SAFE` (Safe) | At least one tool was tested, and none of them did an action twice after a lost reply. | 0 |
+| `DUPLICATES` (Repeats) | At least one action happened more than once. | 1 |
+| `UNTESTABLE` (Could not be tested) | There was nothing to test, the server would not start, or there was no way to see what it did. | 3 |
 
 Exit code 2 means the command line was wrong or a live-looking key was refused. Exit code 4 means RetrySafe itself hit an unexpected error: there is no result, and it is never reported as 1. Each tool also gets its own result, and each of the ten checks is `PASS`, `FAIL` or `NOT_APPLICABLE`. `FAIL` on one check does not always mean a duplicate. The report says which.
 
@@ -130,7 +132,7 @@ Three files are written to the output folder:
 - `report.json`: the full result, for programs. See [docs/report-format.md](docs/report-format.md).
 - `badge.svg`: a status badge with three states: "safe on lost response", "duplicates on lost response" and "untested".
 
-The badge is a local file for now. You can commit it or attach it to a release. The hosted report pages and badge links are planned but not built, and `--upload` does nothing yet. `retrysafe test <url>`, for servers that are already running at a web address, is not available yet either.
+The badge is a local file. You can commit it or attach it to a release. For a hosted report page and a badge link, run the GitHub Action with `upload: true` (see [action/README.md](action/README.md)); the command line's own `--upload` does nothing yet. `retrysafe test <url>`, for servers that are already running at a web address, is not available yet either.
 
 The report holds tool names, counts and plain-language results. It never holds tool arguments, tool output or any credential.
 
@@ -193,6 +195,8 @@ Options for both forms:
 | `--trust-annotations` | Believe the server's own read-only labels on its tools. Off by default: a tool with no label is treated as one that changes things. |
 | `--call-timeout-ms <ms>` | How long to wait for a reply to an action that changes something. Default 30000. It counts from the last message the server sent about that call, and it stops counting while the agent is being asked something the server asked during the call, until the agent answers. With `--http`, a keep-alive line does not count, and in the same session (2025-11-25) a question the server sent on the session's message stream pauses it too. |
 | `--call-max-ms <ms>` | The most one action that changes something may take in all. Default 600000 (10 minutes). Unlike `--call-timeout-ms` it also counts while a question is waiting, so a call cannot hang for ever. A call that reaches it ends as "may or may not have happened" if it could have run. |
+| `--team-profiles` | Also use your team's shared profiles (Team plan and above). Needs your team key in the environment variable `RETRYSAFE_TEAM_KEY`, never as an option. The key is never printed and is the only thing sent: one request, nothing from your machine. Each team profile is laid over the `--profile` you gave for the same provider and operation, and can only make handling stricter, never looser; anything looser is kept as yours and listed. A team profile with no `--profile` of yours is used with `--profile <tool>=team:<provider>/<operation>`, at the COMMUNITY trust level. If the profiles cannot be fetched, the key is refused or a profile is not valid, nothing runs. |
+| `--team-profiles --dry-run` | Print the address that would be fetched and the name and hash of each team profile, then stop. No server starts and nothing runs. `--site <address>` changes the site (default `https://retrysafe.com`). |
 | `--port <n>` | With `--http` only. Local port to listen on. Default is any free port, printed on start. |
 
 If RetrySafe was cut off in the middle of an action in an earlier run, it marks that action UNCERTAIN on the next start and tells you.
@@ -234,7 +238,7 @@ This lists the recorded actions: an id, the tool, the age, and what the state me
 
 | Plain words | Meaning |
 |---|---|
-| may have happened, check before retrying | RetrySafe does not know. It will not run the action again blindly. |
+| may have happened, check before retrying | RetrySafe does not know. It will not run the action again. |
 | provider shows no record, RetrySafe is not sure | A check found nothing, but a check can be wrong, so this is not proof. |
 | happened | The provider confirmed it. |
 | did not happen | The request never left, or the provider refused it, with nothing unclear before. |
@@ -259,15 +263,15 @@ The note is required, and it is saved with your user name and the time. The prin
 Optional, and only if your team has hosted history. Nothing is sent unless you run it.
 
 ```sh
-npx retrysafe history upload --dry-run          # shows every record, sends nothing, needs no key
-RETRYSAFE_TEAM_KEY=... npx retrysafe history upload
+npx @retrysafe/cli history upload --dry-run          # shows every record, sends nothing, needs no key
+RETRYSAFE_TEAM_KEY=... npx @retrysafe/cli history upload
 ```
 
 Each finished action goes as five things and nothing else: a hash of its operation ID, the tool name, how it ended, the times, and who settled it by hand, if anyone did. Inside GitHub Actions it also adds a CI marker: the repository, the run number and the commit. That is on by default; set the Action's `history-ci-marker` input to `false` (or pass `--no-ci` to the command) to leave it out. Never the arguments, the provider's answer, your notes or any customer data. The key is read from the environment only and is never printed. Without it nothing is sent. The GitHub Action can run it for you (see [action/README.md](action/README.md)).
 
 ## Add a profile
 
-An Effect Profile is a small YAML file that says how one provider operation behaves: whether it accepts a key to prevent repeats, how long the key lasts, and how to check whether an action happened. RetrySafe uses it to check with the provider before it lets anything run again.
+An Effect Profile is a small YAML file that says how one provider operation behaves: whether it accepts a key to prevent repeats, how long the key lasts, and how to check whether an action happened. RetrySafe uses it to know whether a lost reply can be recovered by sending the same request again with the same key, before it lets anything run again.
 
 Profiles live in [`profiles/`](profiles), one file per operation, at `profiles/<provider>/<operation>.yaml`. To add one:
 
@@ -282,7 +286,7 @@ Profiles live in [`profiles/`](profiles), one file per operation, at `profiles/<
 - **No guarantee of "exactly once" against any third party.** We cannot make a provider do what its API does not allow. RetrySafe can only avoid sending a repeat when it cannot tell what happened.
 - **When RetrySafe cannot tell, it stops and asks.** It does not guess. A guess is how the second charge happens.
 - **UNCERTAIN is a feature, not a bug.** An action stuck in UNCERTAIN means RetrySafe prevented a repeat it could not prove was safe. You may have to look at it yourself.
-- **A SAFE result covers the cases we test.** It means no check we ran produced a repeat. It does not mean no failure is possible.
+- **A Safe result covers the cases we test.** It means no check we ran produced a repeat. It does not mean no failure is possible.
 - **A tool's own labels are not trusted by default.** A tool with no label is treated as one that changes things and cannot be safely repeated. `--trust-annotations` makes RetrySafe believe a server's read-only labels, and that is your call.
 - **We take a server's word about where it takes its key.** If a server says it dedupes on one argument and does not, RetrySafe can send a repeat it should have blocked. The other cases outside our assumptions are listed in [docs/limits.md](docs/limits.md).
 

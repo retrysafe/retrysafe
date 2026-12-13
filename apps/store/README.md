@@ -1,7 +1,7 @@
 # @retrysafe/store
 
 The hosted results store: public report pages and README badges for `retrysafe test` results.
-A Cloudflare Worker with a D1 database. Nothing here is deployed yet.
+A Cloudflare Worker with a D1 database. It runs at https://retrysafe.com.
 
 ## What it does
 
@@ -10,8 +10,8 @@ A Cloudflare Worker with a D1 database. Nothing here is deployed yet.
 | `POST /v1/reports` | Ingests the `report.json` that `retrysafe test` writes, exactly as written. Anonymous is allowed. An `Authorization: Bearer <GitHub Actions identity token>` header can verify the upload (see "Signed uploads"). JSON only, 256 KB cap, strict schema, rate limited per client address when a salt is configured (429 with `Retry-After`). The 201 reply says `verified` and, when false, `unverified_reason`. |
 | `GET /report/<slug>` | Public HTML page for a server: the latest verified report (or, if none is verified, the latest upload marked "Unverified: anyone can upload a report under any name"), every scenario per tool, a "reproduce this" command. A newer unverified upload is mentioned, not shown as the result. |
 | `GET /badge/<slug>.svg` | Badge for the latest VERIFIED upload, in three verdict states: "RetrySafe: safe on lost response", "RetrySafe: duplicates on lost response", "RetrySafe: untested". A server with uploads but none verified gets the grey "RetrySafe: not verified". A server nobody has uploaded for gets the "untested" badge, cached 1 minute. Others are cached 5 minutes. The visible badge has no words: the RetrySafe mark (R and S, drawn as paths so GitHub shows them the same as the site does) and one symbol, a tick on seafoam, a cross on red, a question mark on pale blue, or three dots on grey. The exact texts above are the image's `aria-label` and `<title>`. |
-| `GET /fonts/<file>.woff2`, `/favicon.svg`, `/favicon.png`, `/share/site.png` | The fonts (Hanken Grotesk and Martian Mono, Latin subsets, SIL Open Font License, text at `/fonts/OFL.txt`), the tab icon and the site share image, packed into the Worker from `assets/` by `scripts/build-assets.mjs`. Pages call no other site for fonts or images. |
-| `GET /` | The home page: what RetrySafe is, the `npx retrysafe test` line, and links to GitHub and the limits page. HEAD works too. See "Home page, report article and results index". |
+| `GET /fonts/<file>.woff2`, `/favicon.svg`, `/favicon.png`, `/favicon-16.png`, `/share/site.png` | The fonts (Hanken Grotesk and Martian Mono, Latin subsets, SIL Open Font License, text at `/fonts/OFL.txt`), the tab icon and the site share image, packed into the Worker from `assets/` by `scripts/build-assets.mjs`. Pages call no other site for fonts or images. |
+| `GET /` | The home page: what RetrySafe is, the `npx @retrysafe/cli test` line, and links to GitHub and the limits page. HEAD works too. See "Home page, report article and results index". |
 | `GET /report-v1` | The report article. Off unless `REPORT_PUBLISHED` is `true`. |
 | `GET /results` | An index of the server result pages. Off unless `REPORT_PUBLISHED` is `true`. |
 | `GET /v1/reports/<id>` | The stored record as JSON (the smaller record the store keeps, see below), with `verified` and, when not verified, `unverified_reason`. Reports never change after ingest. |
@@ -23,7 +23,7 @@ Tables (`migrations/`): `reports(id, server_slug, server_version, result, scenar
 
 Three pages, all plain HTML built from the shared look in `src/brand.ts`, with a strict Content-Security-Policy (fonts and images from this site only), no scripts, no cookies and no tracking. The look is light only.
 
-- **Home page, `GET /`.** Two sentences on what RetrySafe is, the line `npx retrysafe test -- <your server command>`, and links to the GitHub repository and the limits page. Contact is hello@retrysafe.com.
+- **Home page, `GET /`.** Two sentences on what RetrySafe is, the line `npx @retrysafe/cli test -- <your server command>`, and links to the GitHub repository and the limits page. Contact is hello@retrysafe.com.
 - **Report article, `GET /report-v1`.** One long page of text. The Worker ships with a neutral placeholder ("Example report. This is placeholder text."). The real text is never in the repository.
 - **Results index, `GET /results`.** One row per server the store knows: name (linked to its `/report/<slug>` page), version, latest result, whether the upload was verified, and the date. It reads the same row each server page shows. The store keeps no licence for a server, so no page states one.
 
@@ -40,7 +40,9 @@ node apps/store/scripts/build-article.mjs /path/to/article.md
 npx wrangler deploy src/generated/worker.ts
 ```
 
-The script turns the Markdown into safe HTML (headings, paragraphs, lists, links, code, bold and italic; raw HTML is escaped and only https, http, mailto and relative links are kept). The first `# ` heading becomes the page title. It writes two files into `src/generated/`, which git ignores: the article, and a Worker entry that serves it. `wrangler deploy src/generated/worker.ts` deploys that entry. A plain `wrangler deploy` uses `src/worker.ts`, which serves the committed placeholder. To go back to the placeholder, deploy without the generated entry; `node scripts/build-article.mjs --clean` removes the generated files. Run the deploy from `apps/store` (or pass `--config`) so the paths resolve.
+The Markdown may carry notes for its writer between a line `<!-- owner-notes -->` and a line `<!-- /owner-notes -->`. The script removes those lines and everything between them, and every other HTML comment (the draft marks its numbers with comments such as `27<!--c:serversTested-->`). It then stops, writes nothing and exits with 1 if the text still says "DRAFT", "for the owner" or "owner ruling", points at a private folder or a file that is not public, or still holds `<!--`.
+
+The script turns the Markdown into safe HTML (headings, paragraphs, lists, tables, links, code, bold and italic; raw HTML is escaped and only https, http, mailto and relative links are kept). The first `# ` heading becomes the page title. It writes two files into `src/generated/`, which git ignores: the article, and a Worker entry that serves it. `wrangler deploy src/generated/worker.ts` deploys that entry. A plain `wrangler deploy` uses `src/worker.ts`, which serves the committed placeholder. To go back to the placeholder, deploy without the generated entry; `node scripts/build-article.mjs --clean` removes the generated files. Run the deploy from `apps/store` (or pass `--config`) so the paths resolve.
 
 ## Privacy boundary
 
@@ -96,9 +98,9 @@ The Worker is written against standard `Request`/`Response` and a small D1 inter
 
 Why not `@cloudflare/vitest-pool-workers`: its install tree pulls in an LGPL package (sharp's libvips), which the repo's licence rule forbids.
 
-## What a later deploy needs
+## What a deploy needs
 
-Do all of this deliberately; the first push to retrysafe.com is an owner decision.
+Do all of this deliberately.
 
 1. A Cloudflare account with the retrysafe.com zone, and an API token scoped to Workers and D1 (`CLOUDFLARE_API_TOKEN`, from `.env`, never committed).
 2. Create the database: `npx wrangler d1 create retrysafe-store`. Put the returned ID into `wrangler.toml` in place of `PLACEHOLDER-D1-DATABASE-ID`. The file deliberately holds no account ID.

@@ -30,9 +30,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { main } from "@retrysafe/cli";
 import { loadProfile } from "@retrysafe/profiles";
 import { FakeProvider } from "@retrysafe/tester";
-import { main } from "retrysafe";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   cleanup as cleanupStdio,

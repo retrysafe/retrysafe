@@ -21,10 +21,10 @@ import { join } from "node:path";
 const profile = loadProfile(join(bundledProfilesDir(), "stripe", "refunds.create.yaml"));
 ```
 
-Files sit at `<provider>/<operation>.yaml`. To check your own, use the command line from the [`retrysafe`](https://www.npmjs.com/package/retrysafe) package:
+Files sit at `<provider>/<operation>.yaml`. To check your own, use the command line from the [`@retrysafe/cli`](https://www.npmjs.com/package/@retrysafe/cli) package:
 
 ```sh
-npx retrysafe profile validate profiles
+npx @retrysafe/cli profile validate profiles
 ```
 
 Every fact in a shipped profile comes from the provider's own documentation or was proven against its test mode. Where the provider does not say, the value is `null` and a comment says so.

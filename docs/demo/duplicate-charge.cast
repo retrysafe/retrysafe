@@ -5,7 +5,7 @@
 [0.18,"o","\r\n"]
 [0.24,"o","An AI agent has one job: charge a customer $20.00.\r\n"]
 [0.3,"o","The charge goes through. Then the reply is lost on the way back to the agent.\r\n"]
-[0.36,"o","So the agent does what MCP tells a client to do: it asks again.\r\n"]
+[0.36,"o","So the agent does what many agents do: it asks again.\r\n"]
 [0.42,"o","\u001b[2mSame agent, same lost reply, three setups.\u001b[0m\r\n"]
 [7.48,"o","\r\n"]
 [7.54,"o","\u001b[36m── 1. A plain MCP server ───────────────────────────────────────────────────────────────────\u001b[0m\r\n"]

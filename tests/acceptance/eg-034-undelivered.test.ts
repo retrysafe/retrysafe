@@ -1,8 +1,8 @@
 /**
  * EG-034, fourth review: a re-issue after a success whose reply never reached the client.
  *
- * The protocol tells a client whose stream broke, or who cancelled, to send the request again as
- * a NEW request. If the first call then succeeds at the provider, the client never saw that
+ * A client whose stream broke, or who cancelled, sends the request again as a NEW request (many
+ * clients do; the specification does not require it). If the first call then succeeds at the provider, the client never saw that
  * success. Before this fix the runtime treated the client's re-issue as a new intent, sent it,
  * and the provider made a second charge that was reported as a plain success. Now the runtime
  * records the reply as not delivered, and the re-issue gets the original result back with
@@ -125,7 +125,7 @@ describe("EG-034 re-issue after a success the client never received", () => {
     // 2. The upstream now succeeds: the provider has one charge the client never heard about.
     releaseFirst();
 
-    // 3. The client re-issues as the protocol says: new request id, no operation ID. While the
+    // 3. The client re-issues the way many clients do: new request id, no operation ID. While the
     //    first call is running it hears "in progress"; after that it must get the first result.
     let reissue: { id: number; body: Body } | undefined;
     for (let i = 0; i < 200; i++) {

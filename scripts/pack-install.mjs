@@ -7,7 +7,7 @@
 //      (release-export.sh --scan-only, when that script is in the tree),
 //   4. installs the tarballs, and nothing else from this repo, into an empty folder with plain
 //      `npm install`,
-//   5. runs `npx retrysafe test -- <the fake MCP server from @retrysafe/tester>` there and checks
+//   5. runs `npx @retrysafe/cli test -- <the fake MCP server from @retrysafe/tester>` there and checks
 //      that a well-formed report came out.
 //
 // Nothing is published and nothing is written to the npm registry. The work folder is outside the
@@ -221,7 +221,7 @@ try {
   );
 
   // 1. The command starts and the fake server is where the package says it is.
-  runOrFail("retrysafe --help", "npx", ["--no-install", "retrysafe", "--help"], {
+  runOrFail("npx @retrysafe/cli --help", "npx", ["--no-install", "@retrysafe/cli", "--help"], {
     cwd: project,
     env: npmEnv,
   });
@@ -250,7 +250,7 @@ try {
     "npx",
     [
       "--no-install",
-      "retrysafe",
+      "@retrysafe/cli",
       "profile",
       "validate",
       join("node_modules", "@retrysafe", "profiles", "profiles"),
@@ -260,10 +260,10 @@ try {
 
   // 3. The test the README promises. Exit 0 (SAFE) and 1 (DUPLICATES) both mean a report was made.
   const out = join(project, "retrysafe-report");
-  say("npx retrysafe test -- <fake server>");
+  say("npx @retrysafe/cli test -- <fake server>");
   const test = run(
     "npx",
-    ["--no-install", "retrysafe", "test", "--out", out, "--", "node", fakeServer],
+    ["--no-install", "@retrysafe/cli", "test", "--out", out, "--", "node", fakeServer],
     { cwd: project, env: npmEnv },
   );
   if (test.status !== 0 && test.status !== 1) {

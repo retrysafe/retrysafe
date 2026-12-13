@@ -11,8 +11,11 @@
       "!docs",
       "!apps/site/src/scan/builtin-setups.json",
       "!apps/site/mock/design-v1",
+      "!apps/site/test/fixtures/email-*.html",
       "!apps/store/src/assets.generated.ts",
-      "!apps/site/src/site/report-card.generated.ts"
+      "!apps/site/src/site/report-card.generated.ts",
+      "!apps/site/src/site/limits.generated.ts",
+      "!packages/profiles/src/standalone-schema.generated.js"
     ]
   },
   "formatter": {

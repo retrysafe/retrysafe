@@ -8,20 +8,20 @@
  *   2. The same plain server with the RetrySafe runtime in front. The retry is stopped.
  *   3. The hardened Stripe server (packages/servers/stripe). The retry gets the first answer back.
  *
- * Everything is local. The "agent" is a few lines that do what MCP tells a client to do when a
+ * Everything is local. The "agent" is a few lines that do what many agents do when a
  * reply never arrives: ask again.
  */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRuntimeLauncher } from "@retrysafe/cli";
 import {
   launchDirect,
   relayCommand,
   type ServerCommand,
   type SessionLauncher,
 } from "@retrysafe/tester";
-import { createRuntimeLauncher } from "retrysafe";
 import { Agent, type AgentReply } from "./agent.ts";
 import { type FakeStripe, startFakeStripe } from "./fake-stripe.ts";
 import { CastRecorder, paint, Stage, wrapText } from "./stage.ts";
@@ -278,7 +278,7 @@ export async function runDemo(options: DemoOptions): Promise<DemoResult> {
     stage.line();
     stage.line(`An AI agent has one job: charge a customer ${dollars(AMOUNT_CENTS)}.`);
     stage.line("The charge goes through. Then the reply is lost on the way back to the agent.");
-    stage.line("So the agent does what MCP tells a client to do: it asks again.");
+    stage.line("So the agent does what many agents do: it asks again.");
     stage.line(paint.dim("Same agent, same lost reply, three setups."));
     await stage.pause(7000);
 

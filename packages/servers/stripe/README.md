@@ -13,7 +13,7 @@ pnpm build
 STRIPE_SECRET_KEY=sk_test_... node packages/servers/stripe/dist/bin.js
 ```
 
-Point your MCP client at that command. The package is not published yet. Once it is, install it with `npm install -g @retrysafe/server-stripe` (needs Node 22 or newer) and the command is `retrysafe-stripe`; the profiles it needs come with the package.
+Point your MCP client at that command. Install it with `npm install -g @retrysafe/server-stripe` (needs Node 22 or newer) and the command is `retrysafe-stripe`; the profiles it needs come with the package.
 
 This server starts only with a key that begins with `sk_test_` or `rk_test_`, written exactly so. Any other key is refused, including live keys and upper-case variants. It is for test mode only. It never prints the key.
 

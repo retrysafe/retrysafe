@@ -45,7 +45,7 @@ export const scenarioD: Scenario = {
       summary: duplicate
         ? `The same request was sent again after it succeeded and the action happened ${actions} times.`
         : `The same request was sent again after it succeeded and the action happened once. The repeat ${retried}.`,
-      detail: duplicate ? `${actions} actions` : retried,
+      detail: duplicate ? `it ran ${actions} times` : retried,
       effects: { observed: actions, expectedMin: 1, expectedMax: 1 },
       duplicate,
       requests: requests(),

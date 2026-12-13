@@ -10,7 +10,7 @@ const alias = {
   ),
   "@retrysafe/proxy": fileURLToPath(new URL("./packages/proxy/src/index.ts", import.meta.url)),
   "@retrysafe/sdk": fileURLToPath(new URL("./packages/sdk/src/index.ts", import.meta.url)),
-  retrysafe: fileURLToPath(new URL("./packages/cli/src/index.ts", import.meta.url)),
+  "@retrysafe/cli": fileURLToPath(new URL("./packages/cli/src/index.ts", import.meta.url)),
   "@retrysafe/tester": fileURLToPath(new URL("./packages/tester/src/index.ts", import.meta.url)),
 };
 

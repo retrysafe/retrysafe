@@ -228,6 +228,54 @@ describe("HttpFakeProvider idempotency (Resend, spec 4.3)", () => {
     await post(url, "/contacts", { email: "a" }, { "idempotency-key": "k" });
     expect(fake.effects()).toHaveLength(2);
   });
+
+  it("E48-STANDIN-1 honours the key on the inbox endpoints Resend documents it for, and marks a replay", async () => {
+    const paths = [
+      "/inboxes/in_1/drafts",
+      "/inboxes/in_1/drafts/dr_1/send",
+      "/inboxes/in_1/threads/th_1/emails/em_1/reply",
+      "/inboxes/in_1/threads/th_1/emails/em_1/forward",
+      "/emails/batch",
+    ];
+    for (const path of paths) {
+      const { fake, url } = await start(RESEND_PROFILE);
+      await post(url, path, { text: "a" }, { "idempotency-key": "k" });
+      const again = await post(url, path, { text: "a" }, { "idempotency-key": "k" });
+      expect(again.headers.get("idempotent-replayed"), path).toBe("true");
+      expect(fake.effects(), path).toHaveLength(1);
+      // Without a key, a repeat is a second effect.
+      await post(url, path, { text: "a" });
+      await post(url, path, { text: "a" });
+      expect(fake.effects(), path).toHaveLength(3);
+    }
+  });
+
+  it("E48-STANDIN-2 one key may be used once per endpoint: create a draft, then send it, with the same key", async () => {
+    const { fake, url } = await start(RESEND_PROFILE);
+    const created = await post(
+      url,
+      "/inboxes/in_1/drafts",
+      { text: "a" },
+      { "idempotency-key": "k" },
+    );
+    expect(created.status).toBeLessThan(300);
+    const sent = await post(url, "/inboxes/in_1/drafts/dr_1/send", {}, { "idempotency-key": "k" });
+    expect(sent.status).toBeLessThan(300);
+    // The whole pair repeated: both replayed, nothing new.
+    await post(url, "/inboxes/in_1/drafts", { text: "a" }, { "idempotency-key": "k" });
+    await post(url, "/inboxes/in_1/drafts/dr_1/send", {}, { "idempotency-key": "k" });
+    expect(fake.effects()).toHaveLength(2);
+    expect(fake.replays()).toHaveLength(2);
+  });
+
+  it("E48-STANDIN-3 the key stays ignored where Resend documents none (segments, topics, templates)", async () => {
+    for (const path of ["/segments", "/topics", "/templates", "/broadcasts", "/api-keys"]) {
+      const { fake, url } = await start(RESEND_PROFILE);
+      await post(url, path, { name: "a" }, { "idempotency-key": "k" });
+      await post(url, path, { name: "a" }, { "idempotency-key": "k" });
+      expect(fake.effects(), path).toHaveLength(2);
+    }
+  });
 });
 
 describe("HttpFakeObserver", () => {

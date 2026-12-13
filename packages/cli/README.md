@@ -9,21 +9,21 @@ When an agent asks a tool to refund a customer and the reply gets lost, most age
 You need Node 22 or newer. Nothing to install first:
 
 ```sh
-npx retrysafe test -- node my-server.js
+npx @retrysafe/cli test -- node my-server.js
 ```
 
-Everything after `--` is the command that starts your MCP server over stdio. RetrySafe loses replies on purpose, sends the request again, counts what really happened on a fake provider, and writes `report.json`, `report.md` and `badge.svg` to `./retrysafe-report`. The exit code is 0 if nothing was repeated and 1 if an action happened more than once.
+Everything after `--` is the command that starts your MCP server over stdio. RetrySafe loses replies on purpose, sends the request again, counts what really happened on a stand-in provider, and writes `report.json`, `report.md` and `badge.svg` to `./retrysafe-report`. The exit code is 0 if nothing was repeated and 1 if an action happened more than once.
 
 To protect a server your agent already uses, put RetrySafe in front of it:
 
 ```sh
-npx retrysafe run -- node my-server.js
+npx @retrysafe/cli run -- node my-server.js
 ```
 
 Actions that change something are written down before they go out. If a reply is lost, the action is not run a second time until it is known whether the first one happened.
 
 ```sh
-npx retrysafe --help
+npx @retrysafe/cli --help
 ```
 
 lists every command: `test`, `run`, `ops list`, `ops resolve`, `history upload` and `profile validate`.
@@ -33,13 +33,13 @@ lists every command: `test`, `run`, `ops list`, `ops resolve`, `history upload` 
 If your team has hosted history, `retrysafe history upload` sends your finished actions to it, so the team can see what ended up uncertain. Nothing is sent unless you run this command. Protecting your actions on your own machine never needs it.
 
 ```sh
-RETRYSAFE_TEAM_KEY=... npx retrysafe history upload
+RETRYSAFE_TEAM_KEY=... npx @retrysafe/cli history upload
 ```
 
 Look first, without a key:
 
 ```sh
-npx retrysafe history upload --dry-run
+npx @retrysafe/cli history upload --dry-run
 ```
 
 A dry run prints how many records would be sent and every record's fields, and sends nothing.
@@ -65,8 +65,8 @@ Options: `--ledger <file>` (repeatable; default is every ledger in your RetrySaf
 `@retrysafe/tester` ships a fake MCP server that needs no key and charges nothing:
 
 ```sh
-npm install retrysafe @retrysafe/tester
-npx retrysafe test -- npx retrysafe-fake-server
+npm install @retrysafe/cli @retrysafe/tester
+npx @retrysafe/cli test -- npx retrysafe-fake-server
 ```
 
 ## More

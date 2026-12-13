@@ -49,8 +49,8 @@ jobs:
   # Dogfood: run our own action against the fake server, set to honour idempotency keys, and
   # against the hardened Stripe and Resend servers pointed at the web-API fake (no network, no
   # real keys: the keys below are obvious fakes). The expected result for each is SAFE.
-  # cli-path is required: the action does not download RetrySafe from npm until the project
-  # holds the package name.
+  # These steps pass cli-path, so they test the code in this checkout. Without cli-path the
+  # action downloads the published package, which is not what a pull request should test.
   dogfood:
     runs-on: ubuntu-latest
     steps:
@@ -76,21 +76,21 @@ jobs:
       - name: Check the verdict is SAFE
         run: test "${{ steps.retrysafe.outputs.verdict }}" = "SAFE"
 
-      # Fail closed: with no cli-path the action must stop with ERROR and run nothing. There is
-      # no npm package of ours for it to download (the project does not hold the name yet).
-      - name: The action refuses to run without cli-path
-        id: no-cli-path
+      # A version that is not exact is refused and nothing runs.
+      - name: The action refuses a version range
+        id: bad-version
         uses: ./action
         continue-on-error: true
         with:
           command: node packages/tester/dist/fake-server-bin.js --config action/fixtures/fake-server-honours-keys.json
-          out: retrysafe-report-no-cli-path
-          artifact-name: retrysafe-report-no-cli-path
+          cli-version: latest
+          out: retrysafe-report-bad-version
+          artifact-name: retrysafe-report-bad-version
       - name: Check it failed closed
         run: |
-          test "${{ steps.no-cli-path.outcome }}" = "failure"
-          test "${{ steps.no-cli-path.outputs.verdict }}" = "ERROR"
-          test ! -e retrysafe-report-no-cli-path/report.json
+          test "${{ steps.bad-version.outcome }}" = "failure"
+          test "${{ steps.bad-version.outputs.verdict }}" = "ERROR"
+          test ! -e retrysafe-report-bad-version/report.json
 
       # The hardened servers. The server gets only what is listed under env: it does not get the
       # job's environment. {fake-url} is the address of the recording fake of the provider.

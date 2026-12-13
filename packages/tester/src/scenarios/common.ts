@@ -138,7 +138,7 @@ export async function lostThenRetry(
     summary: duplicate
       ? `${options.lostWhat}. The client repeated the request and the action happened ${actions} times.`
       : `${options.lostWhat}. The client repeated the request and the action happened once.${repeat}`,
-    detail: duplicate ? `${actions} actions` : retried,
+    detail: duplicate ? `it ran ${actions} times` : retried,
     effects: { observed: actions, expectedMin: 1, expectedMax: 1 },
     duplicate,
     requests,

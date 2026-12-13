@@ -29,7 +29,7 @@
     "retrysafe-demo": "./dist/bin.js"
   },
   "dependencies": {
-    "retrysafe": "workspace:*",
+    "@retrysafe/cli": "workspace:*",
     "@retrysafe/server-stripe": "workspace:*",
     "@retrysafe/tester": "workspace:*"
   }

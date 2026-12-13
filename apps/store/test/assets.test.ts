@@ -24,7 +24,12 @@ describe("static assets", () => {
     for (const f of FONT_FILES) expect(paths, f.file).toContain(`/fonts/${f.file}`);
     expect(paths).toContain("/fonts/OFL.txt");
     expect(paths).toEqual(
-      expect.arrayContaining(["/favicon.svg", "/favicon.png", "/share/site.png"]),
+      expect.arrayContaining([
+        "/favicon.svg",
+        "/favicon.png",
+        "/favicon-16.png",
+        "/share/site.png",
+      ]),
     );
     // The report's share image shows the unpublished report's numbers: it is not in the public store.
     expect(paths).not.toContain("/share/report.png");
@@ -92,6 +97,46 @@ describe("static assets", () => {
     };
     expect(size("share/site.png")).toEqual([1200, 630]);
     expect(size("favicon.png")).toEqual([32, 32]);
+    expect(size("favicon-16.png")).toEqual([16, 16]);
+  });
+
+  it("ASSETS-8 the email logo is 260 by 72 (shown at 130 by 36), ends at its black edge with transparent corners, is served at /email/logo.png, and is drawn from the site's own .logo rules", async () => {
+    const bytes = read("assets", "email", "logo.png");
+    expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)]).toEqual([260, 72]);
+    // Colour type 6: RGBA, so the corners outside the rounded border can be transparent.
+    expect(bytes[25]).toBe(6);
+    expect(assetPaths()).toContain("/email/logo.png");
+    const res = await harness().get("/email/logo.png");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    const script = read("scripts", "build-email-logo.mjs").toString("utf8");
+    expect(script).toContain("const PAD = 0;");
+    expect(script).toContain("omitBackground: true");
+    const brand = read("src", "brand.ts").toString("utf8");
+    for (const rule of [
+      ".logo{display:inline-flex;border:2px solid var(--ink);border-radius:6px;overflow:hidden;font-size:20px;font-weight:800;text-decoration:none;line-height:1.3}",
+      ".logo span{padding:3px 9px}",
+      ".logo span:first-child{background:#FFFFFF;color:var(--ink)}",
+      ".logo span:last-child{background:var(--violet);color:#FFFFFF}",
+    ]) {
+      expect(brand).toContain(rule);
+      expect(script).toContain(rule);
+    }
+  });
+
+  it("ASSETS-8b the four footer icons are 40 by 40 (shown at 20 by 20), transparent, and served at /email/icons/<id>.png", async () => {
+    for (const id of ["github", "bluesky", "devto", "x"]) {
+      const bytes = read("assets", "email", "icons", `${id}.png`);
+      expect([bytes.readUInt32BE(16), bytes.readUInt32BE(20)], id).toEqual([40, 40]);
+      expect(bytes[25], `${id} is RGBA`).toBe(6);
+      expect(assetPaths()).toContain(`/email/icons/${id}.png`);
+      const res = await harness().get(`/email/icons/${id}.png`);
+      expect(res.status, id).toBe(200);
+      expect(res.headers.get("content-type"), id).toBe("image/png");
+    }
+    const script = read("scripts", "build-email-icons.mjs").toString("utf8");
+    expect(script).toContain("CC0-1.0");
+    expect(script).toContain("#7A7690");
   });
 
   it("ASSETS-7 a report file a deployment hands in is served only when REPORT_PUBLISHED is exactly true", async () => {

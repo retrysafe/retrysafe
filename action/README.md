@@ -1,8 +1,8 @@
 # RetrySafe GitHub Action
 
-Runs `retrysafe test` against an MCP server in your repository. It starts your server, loses replies on purpose, sends the request again, and counts what really happened on a fake provider. If an action happened more than once, the step fails.
+Runs `retrysafe test` against an MCP server in your repository. It starts your server, loses replies on purpose, sends the request again, and counts what really happened on a stand-in provider. If an action happened more than once, the step fails.
 
-RetrySafe is not published to npm yet, so the action has no package to download. It fails closed: **`cli-path` is required.** Build the command line from this repository and point the action at it (see "Using it before the release"). Without `cli-path` the action stops at once with an error, runs nothing, and the step ends with `ERROR`. It never runs a package from npm by name, because the project does not hold that name yet.
+By default the action runs the published `@retrysafe/cli` package at one exact version (`cli-version`, 0.1.0 unless you change it). It never runs a tag or a range such as `latest`: a `cli-version` that is not an exact version stops the step at once with `ERROR` and runs nothing. To test a build of your own instead, set `cli-path` (see "Using a build of your own").
 
 ## Usage
 
@@ -21,30 +21,15 @@ jobs:
           node-version: 22
       - run: npm ci && npm run build
 
-      # RetrySafe's own command line, built from a checkout of its repository (not on npm yet).
-      # Replace YOUR-ORG/YOUR-RETRYSAFE-CHECKOUT with a repository you can read that holds the
-      # RetrySafe source: a fork, or a mirror of the release once it is public. The project's own
-      # repository is private until the release, so it cannot be checked out from outside yet.
-      - uses: actions/checkout@v4
-        with:
-          repository: YOUR-ORG/YOUR-RETRYSAFE-CHECKOUT
-          path: .retrysafe
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 11.5.2
-          package_json_file: .retrysafe/package.json
-      - run: pnpm --dir .retrysafe install --frozen-lockfile && pnpm --dir .retrysafe build
-
       - name: Check my server for duplicate actions
         uses: retrysafe/retrysafe/action@main
         with:
           command: node build/server.js
-          cli-path: .retrysafe/packages/cli/dist/bin.js
           tool: create_refund
           args: '{"charge": "ch_test_1", "amount": 500}'
 ```
 
-`retrysafe/retrysafe/action@main` is the planned address. The repository is not public yet.
+`retrysafe/retrysafe/action@main` follows the main branch. To pin the action itself, use a commit id in place of `main`.
 
 The action finishes in four steps:
 
@@ -62,7 +47,7 @@ The action finishes in four steps:
 | `args` | no | | Arguments for `tool`, as a JSON object. Only used together with `tool`. |
 | `env` | no | | Environment variables to give your server, one `NAME=VALUE` per line. Your server does not get the job's environment (see below). |
 | `pass-env` | no | | Names of variables to copy from the job's environment to your server, one per line. |
-| `http-fake` | no | | Watch the server through the web-API fake of `stripe`, `resend`, `github`, `kubernetes`, `shopify` or `generic`. Write `{fake-url}` in an `env` value to give the server the fake's address. |
+| `http-fake` | no | | Watch the server through the web-API stand-in of `stripe`, `resend`, `github`, `kubernetes`, `shopify` or `generic`. Write `{fake-url}` in an `env` value to give the server the stand-in's address. |
 | `profile` | no | | Effect Profiles that say where a tool takes its key, one `tool=file[:carrier=meta\|arg:<name>\|none]` per line. |
 | `through-runtime` | no | `false` | Set to `true` to run the same checks with the RetrySafe runtime in front of your server. |
 | `out` | no | `retrysafe-report` | Folder for `report.json`, `report.md` and `badge.svg`, relative to the workspace. |
@@ -76,7 +61,8 @@ The action finishes in four steps:
 | `history-ledger` | no | every ledger on the runner | Ledger files to send, one path per line. Used only with `history-upload`. |
 | `history-site` | no | `https://retrysafe.com` | Where the hosted history is. Used only with `history-upload`. Must start with `https://`. |
 | `history-ci-marker` | no | `true` | Used only with `history-upload`. Inside GitHub Actions the upload adds a CI marker to each record: the repository, the run number and the commit. Set it to `false` to leave the marker out (the action passes `--no-ci` to the command). Any value other than `true` also leaves it out. |
-| `cli-path` | **yes** | | Path to a built `bin.js`. The action runs `node <cli-path>`. There is no default and no download: without it the step ends with `ERROR`. |
+| `cli-version` | no | `0.1.0` | The exact version of the `@retrysafe/cli` package on npm to run, as `npx @retrysafe/cli@<cli-version>`. A tag or a range is refused. Used only when `cli-path` is empty. |
+| `cli-path` | no | | Path to a `bin.js` you built yourself. When set, the action runs `node <cli-path>` and downloads nothing. |
 
 ## Outputs
 
@@ -101,7 +87,6 @@ jobs:
       - uses: retrysafe/retrysafe/action@main
         with:
           command: node build/server.js
-          cli-path: .retrysafe/packages/cli/dist/bin.js
           upload: true
 ```
 
@@ -146,7 +131,7 @@ How it works:
 | `SAFE` | At least one tool was tested and none repeated its action after a lost reply. | Passes. |
 | `DUPLICATES` | At least one action happened more than once. | Fails. |
 | `UNTESTABLE` | There was nothing to test, the server would not start, or there was no way to see what it did. | Passes with a warning. Fails if `fail-on-untestable` is `true`. |
-| `ERROR` | RetrySafe stopped before it had a result: `cli-path` missing, the command line was wrong, a live-looking key was refused (exit code 2), or RetrySafe hit an internal error (exit code 4). | Fails. |
+| `ERROR` | RetrySafe stopped before it had a result: `cli-version` not an exact version, the command line was wrong, a live-looking key was refused (exit code 2), or RetrySafe hit an internal error (exit code 4). | Fails. |
 
 Before each run the action deletes `report.json`, `report.md` and `badge.svg` from the output folder, so a report left over from an earlier run is never read as this run's result.
 
@@ -164,9 +149,9 @@ GitHub prints a step's inputs in the job log, and masks only values it knows as 
 
 The server runs in the job's working folder. A `.env` file there is not hidden: a server that loads it gets the keys in it, live ones included. The runner's keychain, and git settings in that folder, are not hidden either. Do not leave a `.env` with live keys in the checkout. See [docs/limits.md](../docs/limits.md).
 
-## Using it before the release
+## Using a build of your own
 
-Build the command line in the job, then pass its path:
+To test RetrySafe itself, or a fork, build the command line in the job and pass its path:
 
 ```yaml
       - uses: pnpm/action-setup@v4
@@ -178,7 +163,7 @@ Build the command line in the job, then pass its path:
           cli-path: packages/cli/dist/bin.js
 ```
 
-This is how RetrySafe's own CI runs it, against a fake server set to honour idempotency keys. The expected result is `SAFE`. CI also runs the hardened Stripe and Resend servers through the web-API fake, with no network and made-up keys:
+This is how RetrySafe's own CI runs it, against a fake server set to honour idempotency keys. The expected result is `SAFE`. CI also runs the hardened Stripe and Resend servers through the web-API stand-in, with no network and made-up keys:
 
 ```yaml
       - uses: ./action
@@ -197,6 +182,6 @@ This is how RetrySafe's own CI runs it, against a fake server set to honour idem
 ## Limits
 
 - Only servers that start from a command over stdio can be tested. `retrysafe test <url>` is not available yet.
-- The action observes what a server does through a fake provider. Your server has to write its effects to the state file that the harness names in `RETRYSAFE_FAKE_PROVIDER_STATE`, or be pointed at the web-API fake with `http-fake`. See [docs/report-format.md](../docs/report-format.md) for the details. A server that does neither comes back `UNTESTABLE`. RetrySafe does not guess.
+- The action observes what a server does through a stand-in provider. Your server has to write its effects to the state file that the harness names in `RETRYSAFE_FAKE_PROVIDER_STATE`, or be pointed at the web-API stand-in with `http-fake`. See [docs/report-format.md](../docs/report-format.md) for the details. A server that does neither comes back `UNTESTABLE`. RetrySafe does not guess.
 
 Questions: hello@retrysafe.com

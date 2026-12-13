@@ -8,6 +8,8 @@
  * AlreadyExists, and updating or deleting one that does not exist is refused with 404. A refused
  * request, or an update that leaves the object as it was, changes nothing, so it is not an effect.
  */
+
+import { FIXED_HOST_PROFILES } from "./fixed-host-profiles.ts";
 import {
   type ExecuteResult,
   type FakeReply,
@@ -836,4 +838,5 @@ export const ALL_HTTP_FAKE_PROFILES: Readonly<Record<string, HttpFakeProfile>> =
   neon: NEON_PROFILE,
   grafana: GRAFANA_PROFILE,
   supabase: SUPABASE_PROFILE,
+  ...FIXED_HOST_PROFILES,
 };

@@ -14,6 +14,7 @@ import { type BodyKind, noSecondWords } from "./repeat-shape.ts";
 import type {
   HarnessResult,
   JudgedEndpoint,
+  KeyAtProvider,
   NoSecondRequest,
   RepeatEvidence,
   RepeatedRequest,
@@ -59,6 +60,8 @@ export interface ReportScenario {
   };
   readonly requests: readonly ReportRequest[];
   readonly notes: readonly string[];
+  /** For a repeat: whether the repeated writes carried a repeat key when they reached the provider. */
+  readonly keyAtProvider?: KeyAtProvider;
 }
 
 export interface ReportTool {
@@ -74,6 +77,13 @@ export interface ReportTool {
   };
   readonly verdict: Verdict;
   readonly verdictReason: string;
+  /**
+   * For a tool that repeated: the plain cause, from whether the key reached the provider. One of
+   * "The tool takes no key...", "The tool takes a key, but the server did not pass it to the
+   * provider.", or "The key was passed to the provider and the action still repeated." (with a
+   * metadata-only variant for scenario I).
+   */
+  readonly repeatCause?: string;
   readonly scenarios: readonly ReportScenario[];
   /**
    * Optional (owner ruling, October 26): for a tool that reads DUPLICATES under the behaviour rule,
@@ -545,6 +555,27 @@ function toolVerdict(tool: ToolRun): { verdict: Verdict; reason: string } {
   };
 }
 
+const CAUSE_NO_KEY = "The tool takes no key, so the server had nothing to pass to the provider.";
+const CAUSE_NOT_PASSED = "The tool takes a key, but the server did not pass it to the provider.";
+const CAUSE_PASSED = "The key was passed to the provider and the action still repeated.";
+const CAUSE_META_ONLY =
+  "It repeated only when the key was sent in the request's metadata field, which this server does not pass on. Sent as the tool's own key argument, it reached the provider.";
+
+/** The plain cause of a tool's repeat, from whether the key reached the provider. */
+function repeatCause(tool: ToolRun): string {
+  const repeats = tool.scenarios.filter((s) => s.duplicate && s.keyAtProvider !== undefined);
+  if (repeats.some((s) => s.keyAtProvider !== "none")) return CAUSE_PASSED;
+  if (tool.keyCarrier.kind === "none") return CAUSE_NO_KEY;
+  if (repeats.length > 0 && repeats.every((s) => s.id === "I")) return CAUSE_META_ONLY;
+  return CAUSE_NOT_PASSED;
+}
+
+const KEY_AT_PROVIDER_NOTE: Record<KeyAtProvider, string> = {
+  all: "The repeated requests carried a repeat key when they reached the provider.",
+  some: "Some of the repeated requests carried a repeat key when they reached the provider, and some did not.",
+  none: "The repeated requests carried no repeat key when they reached the provider.",
+};
+
 function reportScenario(run: ScenarioRun): ReportScenario {
   return {
     id: run.id,
@@ -554,10 +585,12 @@ function reportScenario(run: ScenarioRun): ReportScenario {
     detail: run.detail ?? null,
     duplicate: run.duplicate,
     effects: run.effects,
+    ...(run.keyAtProvider !== undefined ? { keyAtProvider: run.keyAtProvider } : {}),
     requests: run.requests.map(reportRequest),
     notes: [
       ...run.notes,
       ...(run.repeated ?? []).map((r) => `Repeated request: ${describeRequests([r])}`),
+      ...(run.keyAtProvider !== undefined ? [KEY_AT_PROVIDER_NOTE[run.keyAtProvider]] : []),
       ...((run.sameKeyRepeat ?? []).length > 0
         ? [
             `Same repeat key both times, this service's handling of it not modelled: ${describeRequests(run.sameKeyRepeat ?? [])}`.slice(
@@ -823,6 +856,7 @@ export function buildReport(
       observation: tool.observation,
       verdict: v.verdict,
       verdictReason: v.reason,
+      ...(v.verdict === "DUPLICATES" ? { repeatCause: repeatCause(tool) } : {}),
       scenarios: tool.scenarios.map(reportScenario),
       ...(v.verdict === "DUPLICATES" && (tool.evidence ?? []).length > 0
         ? { evidence: (tool.evidence ?? []).slice(0, MAX_EVIDENCE).map(reportEvidence) }
@@ -923,6 +957,7 @@ export function renderMarkdown(report: Report): string {
     const notable = tool.scenarios.filter((s) => s.result !== "PASS");
     const passed = tool.scenarios.filter((s) => s.result === "PASS");
     if (isUnclearTool(tool)) out.push(`- ${tool.verdictReason}`);
+    if (tool.repeatCause !== undefined) out.push(`- Why it repeated: ${tool.repeatCause}`);
     if (!tool.observation.ok) out.push(`- ${tool.observation.detail}`);
     else {
       for (const s of notable) out.push(`- ${s.id} ${s.name}: ${s.summary}`);

@@ -78,7 +78,7 @@ describe("a valid token for the repository the report names", () => {
     const page = await (await h.get("/report/example-mail-mcp")).text();
     expect(page).toContain("Verified.");
     expect(page).toContain("acme/example-mail-mcp");
-    expect(page).toContain("Duplicates found when the reply is lost");
+    expect(page).toContain("Repeats an action when the reply is lost");
     expect(page).not.toContain("Unverified: anyone can upload");
     expect(page).toContain('href="https://github.com/acme/example-mail-mcp"');
 

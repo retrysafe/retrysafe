@@ -188,6 +188,7 @@ J  Annotation trust     NOT_APPLICABLE
 RESULT: DUPLICATES
 \`\`\`
 
+- Why it repeated: The tool takes a key, but the server did not pass it to the provider.
 - B Lost response: The action happened 2 times.
 - D Sequential retry: The action happened 2 times.
 - H Compensation: No compensating action was declared for this tool.

@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
-import { parse } from "yaml";
+import { parseProfileWith } from "./parse.js";
 import type { Profile, ValidationError } from "./types.js";
 import { validateProfile } from "./validate.js";
 
@@ -21,16 +21,7 @@ export class ProfileError extends Error {
 export function parseProfile(
   text: string,
 ): { ok: true; profile: Profile } | { ok: false; errors: ValidationError[] } {
-  let data: unknown;
-  try {
-    // Core schema (YAML 1.2): 2026-10-07 stays a string. Duplicate keys are an error.
-    data = parse(text, { uniqueKeys: true });
-  } catch (error) {
-    return { ok: false, errors: [{ path: "$", message: `invalid YAML: ${String(error)}` }] };
-  }
-  const errors = validateProfile(data);
-  if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, profile: data as Profile };
+  return parseProfileWith(text, validateProfile);
 }
 
 /** Reads, parses and validates one profile file. Throws ProfileError if it is not valid. */

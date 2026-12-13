@@ -35,13 +35,23 @@ export interface Harness {
     init?: { ip?: string },
   ): Promise<Response>;
   get(path: string, headers?: Record<string, string>): Promise<Response>;
+  /** An upload that sends `key` in the x-retrysafe-report-key header (RetrySafe's own upload). */
+  postWithKey(body: unknown, key: string, init?: { ip?: string }): Promise<Response>;
 }
+
+/** The report key the harness's Worker holds, unless a test sets another. */
+export const REPORT_KEY = "test-report-key-not-a-real-secret";
 
 export function harness(envOverrides: Partial<Env> = {}): Harness {
   const db = createTestDb();
   // A salt is set by default, as it is in a real deploy. Tests of the no-salt case pass
   // IP_HASH_SALT: undefined.
-  const env: Env = { DB: db, IP_HASH_SALT: "test-salt-not-secret", ...envOverrides };
+  const env: Env = {
+    DB: db,
+    IP_HASH_SALT: "test-salt-not-secret",
+    RETRYSAFE_REPORT_KEY: REPORT_KEY,
+    ...envOverrides,
+  };
   const clock = { now: T0 };
   const jwks: { source: JwksSource } = { source: staticJwks([GITHUB_KEY]) };
   const call = (request: Request) =>
@@ -75,5 +85,17 @@ export function harness(envOverrides: Partial<Env> = {}): Harness {
       return send(report, init, await mintToken(repository, mint));
     },
     get: (path, headers = {}) => call(new Request(`${BASE}${path}`, { headers })),
+    postWithKey: (body, key, init = {}) =>
+      call(
+        new Request(`${BASE}/v1/reports`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "cf-connecting-ip": init.ip ?? "203.0.113.7",
+            "x-retrysafe-report-key": key,
+          },
+          body: JSON.stringify(body),
+        }),
+      ),
   };
 }

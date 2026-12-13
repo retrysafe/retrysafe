@@ -24,6 +24,7 @@ import {
   parseRunArgs,
   parseRunHttpArgs,
   type RunHttpArgs,
+  type TeamFlags,
   UsageError,
 } from "./args.js";
 import {
@@ -33,6 +34,16 @@ import {
   runHistoryUpload,
 } from "./history-upload.js";
 import { isInteractiveTerminal, opsList, opsResolve } from "./ops.js";
+import {
+  applyTeamProfiles,
+  describeTeamDryRun,
+  fetchTeamProfiles,
+  type TeamProfile,
+  TeamProfilesError,
+  teamKeyFromEnv,
+  teamOnlyProfile,
+  teamProfilesEndpoint,
+} from "./team-profiles.js";
 import { EXIT_INTERNAL_ERROR, runTestCommand } from "./test-command.js";
 
 export interface CliIo {
@@ -183,6 +194,20 @@ Usage:
       --call-max-ms <ms>        The most one changing action may take in all, even while the agent
                                 is being asked something (default 600000). A call that reaches
                                 it ends as "may or may not have happened" if it could have run.
+      --team-profiles           Also use your team's shared profiles (Team plan and above).
+                                Needs your team key in the environment variable
+                                RETRYSAFE_TEAM_KEY, never as an option; it is never printed,
+                                is the only thing sent, and is not passed on to the
+                                server. Each team profile is laid over the
+                                --profile you gave for the same provider and operation, and
+                                can only make handling stricter, never looser. A team profile
+                                on its own is used with --profile <tool>=team:<provider>/<operation>,
+                                at the COMMUNITY trust level. If the profiles cannot be fetched,
+                                or one is not valid, nothing runs.
+      --team-profiles --dry-run Print the address that would be fetched, and the name and hash of
+                                each team profile, then stop. No server is started and nothing
+                                runs. --site <address> changes the site (default
+                                https://retrysafe.com).
 
   retrysafe run --http <url> [--port <n>] [options]
       The same protection for an MCP server that is already running at a web address. Starts a
@@ -266,13 +291,36 @@ interface LoadedProfiles {
   readonly keyCarriers: Record<string, McpKeyCarrier>;
 }
 
-function loadProfiles(specs: readonly ProfileFlag[], io: CliIo): LoadedProfiles | undefined {
+function loadProfiles(
+  specs: readonly ProfileFlag[],
+  io: CliIo,
+  team: readonly TeamProfile[] | undefined = undefined,
+): LoadedProfiles | undefined {
   const profiles: Record<string, Profile> = {};
   const toolProfileMap: Record<string, string> = {};
   const keyCarriers: Record<string, McpKeyCarrier> = {};
+  const local: Record<string, Profile> = {};
+  const usedAlone = new Set<string>();
   for (const { tool, path, carrier } of specs) {
     try {
-      profiles[path] = loadProfile(path);
+      if (path.startsWith("team:")) {
+        if (team === undefined) {
+          throw new TeamProfilesError(`--profile ${tool}=${path} needs --team-profiles.`);
+        }
+        const [provider = "", operation = ""] = path.slice("team:".length).split("/");
+        const found = teamOnlyProfile(team, provider, operation);
+        if (found === undefined) {
+          throw new TeamProfilesError(
+            `Your team has no shared profile ${provider}/${operation}. Nothing was run.`,
+          );
+        }
+        profiles[path] = found;
+        usedAlone.add(`${provider}/${operation}`);
+      } else {
+        const loaded = loadProfile(path);
+        profiles[path] = loaded;
+        local[path] = loaded;
+      }
     } catch (error) {
       write(io.stderr, `${(error as ProfileError).message}\n`);
       return undefined;
@@ -280,7 +328,49 @@ function loadProfiles(specs: readonly ProfileFlag[], io: CliIo): LoadedProfiles 
     toolProfileMap[tool] = path;
     if (carrier !== undefined) keyCarriers[tool] = carrier;
   }
+  if (team !== undefined) {
+    const applied = applyTeamProfiles(local, team, usedAlone);
+    Object.assign(profiles, applied.profiles);
+    for (const note of applied.notes) write(io.stderr, `${note}\n`);
+  }
   return { profiles, toolProfileMap, keyCarriers };
+}
+
+/**
+ * `--team-profiles`: fetches the team's profiles, or prints a dry run. Returns the profiles to
+ * lay over the local ones, undefined when the flag is off, or an exit code when the run must not
+ * go on (a dry run, or a failure, which never falls back to looser rules).
+ */
+async function prepareTeam(
+  team: TeamFlags,
+  io: CliIo,
+): Promise<{ profiles: readonly TeamProfile[] | undefined } | { exit: number }> {
+  if (!team.teamProfiles) return { profiles: undefined };
+  const env = io.env ?? process.env;
+  const options = {
+    site: team.site,
+    env,
+    ...(io.fetch === undefined ? {} : { fetch: io.fetch }),
+  };
+  try {
+    if (team.dryRun) {
+      const endpoint = teamProfilesEndpoint(options);
+      const fetched = teamKeyFromEnv(env) === "" ? undefined : await fetchTeamProfiles(options);
+      write(io.stdout, describeTeamDryRun(endpoint, fetched));
+      return { exit: 0 };
+    }
+    return { profiles: (await fetchTeamProfiles(options)).profiles };
+  } catch (error) {
+    if (!(error instanceof TeamProfilesError)) throw error;
+    write(io.stderr, `retrysafe: ${error.message}\n`);
+    return { exit: 1 };
+  }
+}
+
+/** The environment for the server RetrySafe starts: the team key stays with RetrySafe. */
+function withoutTeamKey(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const { RETRYSAFE_TEAM_KEY: _kept, ...rest } = env;
+  return rest;
 }
 
 /** The upstream URL as shown to people: no user name, password or query, which may hold secrets. */
@@ -294,7 +384,9 @@ function shownUrl(raw: string): string {
 }
 
 async function runHttp(args: RunHttpArgs, io: CliIo): Promise<number> {
-  const loaded = loadProfiles(args.profiles, io);
+  const team = await prepareTeam(args.team, io);
+  if ("exit" in team) return team.exit;
+  const loaded = loadProfiles(args.profiles, io, team.profiles);
   if (loaded === undefined) return 1;
   let proxy: Awaited<ReturnType<typeof startHttpProxy>>;
   try {
@@ -352,7 +444,9 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
   const cwd = io.cwd ?? process.cwd();
   const args = parseRunArgs(argv, cwd);
 
-  const loaded = loadProfiles(args.profiles, io);
+  const team = await prepareTeam(args.team, io);
+  if ("exit" in team) return team.exit;
+  const loaded = loadProfiles(args.profiles, io, team.profiles);
   if (loaded === undefined) return 1;
   const { profiles, toolProfileMap, keyCarriers } = loaded;
 
@@ -373,7 +467,7 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
       input: io.stdin,
       output: io.stdout,
       cwd,
-      ...(io.env === undefined ? {} : { env: io.env }),
+      env: withoutTeamKey(io.env ?? process.env),
     });
   } catch (error) {
     write(

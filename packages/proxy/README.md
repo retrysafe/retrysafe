@@ -4,7 +4,7 @@ The wrapper that sits between an AI agent and an MCP server. It passes everythin
 
 It works with servers started over stdio and with servers at a web address (streamable HTTP).
 
-Most people use it through the [`retrysafe`](https://www.npmjs.com/package/retrysafe) command (`npx retrysafe run -- node my-server.js`). Use this package if you want to embed the wrapper in your own program.
+Most people use it through the [`@retrysafe/cli`](https://www.npmjs.com/package/@retrysafe/cli) command (`npx @retrysafe/cli run -- node my-server.js`). Use this package if you want to embed the wrapper in your own program.
 
 ## Install
 

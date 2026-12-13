@@ -169,11 +169,22 @@ export interface RepeatedRequest {
   readonly count: number;
 }
 
+/** For a repeat: whether the writes that repeated carried a repeat key at the provider. */
+export type KeyAtProvider = "all" | "some" | "none";
+
+/** Whether these writes carried a repeat key when they reached the provider. */
+function keyAtProvider(effects: readonly ObservedEffect[]): KeyAtProvider {
+  const keyed = effects.filter((e) => e.idempotencyKey !== null && e.idempotencyKey !== "").length;
+  return keyed === 0 ? "none" : keyed === effects.length ? "all" : "some";
+}
+
 export interface ScenarioRun extends ScenarioOutcome {
   readonly id: ScenarioId;
   readonly name: string;
   /** For a duplicate: the requests at addresses the scan counts. */
   readonly repeated?: readonly RepeatedRequest[];
+  /** For a duplicate: whether the repeated writes carried a repeat key at the provider. */
+  readonly keyAtProvider?: KeyAtProvider;
   /**
    * Every write this scenario made at an address the scan does not count (the observer's
    * `outside`), however many times. Any one of them makes the tool Unclear, unless a counted
@@ -1152,7 +1163,9 @@ function withCounting(
     name: scenario.name,
     ...outcome,
     ...(sameKey !== undefined ? { sameKeyRepeat: sameKey } : {}),
-    ...(outcome.duplicate && counted.length > 0 ? { repeated: groupRequests(counted) } : {}),
+    ...(outcome.duplicate && counted.length > 0
+      ? { repeated: groupRequests(counted), keyAtProvider: keyAtProvider(counted) }
+      : {}),
     ...(sorted.unclear.length > 0 ? { outside: groupRequests(sorted.unclear) } : {}),
     ...(background.length > 0 ? { background: groupRequests(background) } : {}),
     ...(setAside.length > 0 && !outcome.duplicate ? { setAside: groupRequests(setAside) } : {}),

@@ -24,6 +24,7 @@
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildFeatures } from "./article-features.mjs";
 import { renderMarkdown } from "./markdown.mjs";
 import { ArticleRefused, checkRendered, prepareArticle } from "./prepare-article.mjs";
 
@@ -41,9 +42,26 @@ if (outIndex !== -1) {
   args.splice(outIndex, 2);
 }
 
+// Optional: the report's counts (docs/report-v1-counts.json). With them the article also gets its
+// designed look: figures, key findings, a contents list and a block per server. Without them the
+// plain article is built, as before.
+const countsIndex = args.indexOf("--counts");
+let countsFile;
+if (countsIndex !== -1) {
+  const given = args[countsIndex + 1];
+  if (given === undefined) {
+    console.error("--counts needs a file.");
+    process.exit(2);
+  }
+  countsFile = resolve(given);
+  args.splice(countsIndex, 2);
+}
+
 const arg = args[0];
 if (arg === undefined || arg === "--help" || arg === "-h") {
-  console.error("Usage: node scripts/build-article.mjs <article.md> | --clean");
+  console.error(
+    "Usage: node scripts/build-article.mjs <article.md> [--counts <counts.json>] | --clean",
+  );
   process.exit(arg === undefined ? 2 : 0);
 }
 
@@ -80,7 +98,15 @@ if (title === "") {
   process.exit(1);
 }
 
-const article = { title, description, html };
+const article =
+  countsFile === undefined
+    ? { title, description, html }
+    : {
+        title,
+        description,
+        html,
+        features: buildFeatures(html, JSON.parse(readFileSync(countsFile, "utf8"))),
+      };
 mkdirSync(outDir, { recursive: true });
 writeFileSync(
   join(outDir, "report-article.ts"),

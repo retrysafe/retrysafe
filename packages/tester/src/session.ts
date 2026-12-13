@@ -1,7 +1,7 @@
 /**
  * A running server as the harness sees it (a line session), and the naive MCP client that
- * drives it. The client behaves as the protocol tells a client to: when a call is lost it
- * issues the same request again, as a NEW request with a new id.
+ * drives it. The client behaves as many clients do (the specification does not require it): when a call
+ * is lost it issues the same request again, as a NEW request with a new id.
  */
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";

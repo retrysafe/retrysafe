@@ -27,7 +27,7 @@ The gateway starts a container from an image and talks to it over standard input
 FROM node:22-slim
 # RetrySafe is not on npm yet. Until it is, install it from a build of this repository,
 # as examples/gateways/common/Dockerfile does. After the release:
-RUN npm install -g retrysafe
+RUN npm install -g @retrysafe/cli
 COPY ./my-server /app
 VOLUME /data
 USER node

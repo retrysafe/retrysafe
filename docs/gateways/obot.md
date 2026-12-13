@@ -31,7 +31,7 @@ RetrySafe's runtime talks over standard input and output. So the image has two p
 FROM node:22-slim
 # RetrySafe is not on npm yet. Until it is, install it from a build of this repository,
 # as examples/gateways/common/Dockerfile does. After the release:
-RUN npm install -g retrysafe
+RUN npm install -g @retrysafe/cli
 COPY ./my-server /app
 COPY http-bridge.mjs /opt/http-bridge.mjs
 VOLUME /data

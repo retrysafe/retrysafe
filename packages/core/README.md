@@ -2,7 +2,7 @@
 
 The part of RetrySafe that remembers what an agent tried to do. It gives every action a name, writes it down on disk before it is sent, and tracks what is known about it: sent, confirmed, failed, or "may or may not have happened".
 
-Most people use RetrySafe through the [`retrysafe`](https://www.npmjs.com/package/retrysafe) command. Use this package if you are building your own server or wrapper and want the same record and the same rules.
+Most people use RetrySafe through the [`@retrysafe/cli`](https://www.npmjs.com/package/@retrysafe/cli) command. Use this package if you are building your own server or wrapper and want the same record and the same rules.
 
 ## What is in it
 

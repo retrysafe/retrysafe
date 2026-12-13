@@ -18,10 +18,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
+import { main } from "@retrysafe/cli";
 import { NOTE_PLACEHOLDER, openLedger } from "@retrysafe/core";
 import { type HttpProxy, startHttpProxy } from "@retrysafe/proxy";
 import { FakeProvider } from "@retrysafe/tester";
-import { main } from "retrysafe";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   cleanup as cleanupStdio,

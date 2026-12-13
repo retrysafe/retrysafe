@@ -13,7 +13,7 @@ pnpm build
 RESEND_API_KEY=re_... node packages/servers/resend/dist/bin.js
 ```
 
-Point your MCP client at that command. The package is not published yet. Once it is, install it with `npm install -g @retrysafe/server-resend` (needs Node 22 or newer) and the command is `retrysafe-resend`; the profiles it needs come with the package.
+Point your MCP client at that command. Install it with `npm install -g @retrysafe/server-resend` (needs Node 22 or newer) and the command is `retrysafe-resend`; the profiles it needs come with the package.
 
 | Setting | What it does | Default |
 | --- | --- | --- |

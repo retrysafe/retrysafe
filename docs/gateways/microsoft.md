@@ -42,7 +42,7 @@ The image has to answer on port 8000, so RetrySafe's runtime (which uses standar
 FROM node:22-slim
 # RetrySafe is not on npm yet. Until it is, install it from a build of this repository,
 # as examples/gateways/common/Dockerfile does. After the release:
-RUN npm install -g retrysafe
+RUN npm install -g @retrysafe/cli
 COPY ./my-server /app
 COPY http-bridge.mjs /opt/http-bridge.mjs
 RUN mkdir -p /data && chmod 1777 /data

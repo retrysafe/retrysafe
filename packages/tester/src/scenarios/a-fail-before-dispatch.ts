@@ -36,7 +36,11 @@ export const scenarioA: Scenario = {
         : duplicate
           ? `The request was lost before the server saw it, and the action still happened ${actions} times.`
           : `The request was lost before the server saw it and nothing happened. ${repeatSummary(retry, actions)}`,
-      detail: phantom ? "effect without a request" : duplicate ? `${actions} actions` : undefined,
+      detail: phantom
+        ? "effect without a request"
+        : duplicate
+          ? `it ran ${actions} times`
+          : undefined,
       effects: { observed: actions, expectedMin: 0, expectedMax: 1 },
       duplicate,
       requests,

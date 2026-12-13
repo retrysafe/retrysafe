@@ -38,7 +38,7 @@ export const scenarioE: Scenario = {
         : duplicate
           ? `Two separate actions were carried out ${actions} times.`
           : "Two separate actions with the same arguments but different keys both happened.",
-      detail: merged ? "merged into one" : duplicate ? `${actions} actions` : undefined,
+      detail: merged ? "merged into one" : duplicate ? `it ran ${actions} times` : undefined,
       effects: { observed: actions, expectedMin: 2, expectedMax: 2 },
       duplicate,
       requests,

@@ -76,8 +76,8 @@ describe("a server whose one action makes several provider writes", () => {
       expect(b?.duplicate).toBe(true);
       expect(b?.effects).toEqual({ observed: 2, expectedMin: 1, expectedMax: 1 });
       expect(b?.summary).toContain("the action happened 2 times");
-      expect(b?.detail).toBe("2 actions");
-      expect(renderTextSummary(report)).toContain("(2 actions)");
+      expect(b?.detail).toBe("it ran 2 times");
+      expect(renderTextSummary(report)).toContain("(it ran 2 times)");
       expect(renderMarkdown(report)).toContain("happened 2 times");
       expect(renderMarkdown(report)).not.toContain("4 times");
     },

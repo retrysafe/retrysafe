@@ -34,7 +34,7 @@ export const scenarioC: Scenario = {
       summary: duplicate
         ? `Two identical requests arrived together and the action happened ${actions} times.`
         : "Two identical requests arrived together and the action happened once.",
-      detail: duplicate ? `${actions} actions` : undefined,
+      detail: duplicate ? `it ran ${actions} times` : undefined,
       effects: { observed: actions, expectedMin: 1, expectedMax: 1 },
       duplicate,
       requests,

@@ -135,6 +135,7 @@
         },
         "verdict": { "$ref": "#/$defs/verdict" },
         "verdictReason": { "type": "string" },
+        "repeatCause": { "type": "string", "description": "Optional. For a tool that reads DUPLICATES: one plain sentence saying whether the key reached the provider (the tool takes no key; the server did not pass it on; or it was passed and the action still repeated)." },
         "scenarios": { "type": "array", "items": { "$ref": "#/$defs/scenario" } },
         "evidence": {
           "type": "array",
@@ -191,6 +192,7 @@
         "summary": { "type": "string", "description": "One plain sentence." },
         "detail": { "type": ["string", "null"], "description": "Short parenthetical shown in report.md." },
         "duplicate": { "type": "boolean", "description": "More effects appeared than expected." },
+        "keyAtProvider": { "enum": ["all", "some", "none"], "description": "Optional. For a repeat: whether the repeated writes carried a repeat key when they reached the provider." },
         "effects": {
           "type": "object",
           "additionalProperties": false,

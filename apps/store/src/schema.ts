@@ -55,6 +55,8 @@ export interface ToolRecord {
   key_name?: string;
   verdict?: Verdict;
   verdict_reason?: string;
+  /** The plain cause of a repeat, one sentence from the harness, on a tool that repeated. */
+  repeat_cause?: string;
   scenarios: ScenarioRecord[];
 }
 
@@ -334,10 +336,24 @@ function validateScenario(raw: unknown, path: string, c: Collector): ScenarioRec
   if (!rec) return null;
   noUnknownKeys(
     rec,
-    ["id", "name", "result", "summary", "detail", "duplicate", "effects", "requests", "notes"],
+    [
+      "id",
+      "name",
+      "result",
+      "summary",
+      "detail",
+      "duplicate",
+      "effects",
+      "requests",
+      "notes",
+      "keyAtProvider",
+    ],
     path,
     c,
   );
+  // Optional: whether a repeat's writes carried a repeat key at the provider. Checked, not kept.
+  if (rec.keyAtProvider !== undefined)
+    oneOf(rec, "keyAtProvider", path, c, ["all", "some", "none"]);
   const id = oneOf(rec, "id", path, c, SCENARIO_IDS);
   readString(rec, "name", path, c, { max: 80, freeText: true }, true);
   const result = oneOf(rec, "result", path, c, SCENARIO_RESULTS);
@@ -459,12 +475,15 @@ function validateTool(raw: unknown, path: string, c: Collector): ToolRecord | nu
       "observation",
       "verdict",
       "verdictReason",
+      "repeatCause",
       "scenarios",
       "evidence",
     ],
     path,
     c,
   );
+  // Optional: the plain cause of a repeat (one sentence), shown on the tool's row in the table.
+  const repeatCause = readString(rec, "repeatCause", path, c, FREE_TEXT_SHORT, false);
   // Optional: the evidence behind a DUPLICATES tool (field names only). Checked for shape, not kept.
   if (rec.evidence !== undefined) validateEvidence(rec, path, c);
   const name = readString(rec, "name", path, c, { max: 128, pattern: TOOL_NAME }, true);
@@ -543,6 +562,7 @@ function validateTool(raw: unknown, path: string, c: Collector): ToolRecord | nu
   if (keyName !== undefined) out.key_name = keyName;
   if (verdict !== undefined) out.verdict = verdict;
   if (verdictReason !== undefined) out.verdict_reason = verdictReason;
+  if (repeatCause !== undefined && verdict === "DUPLICATES") out.repeat_cause = repeatCause;
   return out;
 }
 

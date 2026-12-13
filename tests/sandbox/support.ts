@@ -20,7 +20,12 @@ export const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 export const SANDBOX_ENABLED = process.env.RETRYSAFE_SANDBOX === "1";
 
 /** Call budgets for one sandbox run. Hard caps: the proxy and the direct helper refuse to go over. */
-export const BUDGET = { stripe: 15, resend: 8 } as const;
+// Three full runs a day: Resend 6 sends a run, Stripe at most 9 mutations a run. Well inside the
+// project's daily caps (Resend at most 50 emails, Stripe at most 100 mutations; CLAUDE.md) and
+// Resend's free plan (100 a day). Raised from 15 and 8 on 16 November, when one run a day was the
+// most the budget allowed and a second run failed in a way that hid the cause. Resend raised again
+// to 24 the same day, for the final run after the last fixes; still inside the 50-a-day cap.
+export const BUDGET = { stripe: 30, resend: 24 } as const;
 export type Provider = keyof typeof BUDGET;
 
 const secrets: string[] = [];
@@ -109,6 +114,20 @@ export function spend(provider: Provider): number {
   used[provider] += 1;
   writeFileSync(budgetFile(), JSON.stringify(used));
   return used[provider];
+}
+
+/**
+ * Fails a file at its start, in plain words, when today's budget cannot cover the requests it is
+ * about to make. Without it, a spent budget surfaces later as a send that "may have happened"
+ * (the guard throws inside fetch), which reads like a provider fault. Nothing is spent here.
+ */
+export function requireBudget(provider: Provider, needed: number): void {
+  const used = readBudget()[provider];
+  if (used + needed > BUDGET[provider]) {
+    throw new Error(
+      `Sandbox budget for ${provider} cannot cover this file: ${used} of ${BUDGET[provider]} requests used today (UTC), and it needs ${needed}. Nothing was sent. Run it again after midnight UTC.`,
+    );
+  }
 }
 
 export function budgetUsed(): Record<Provider, number> {

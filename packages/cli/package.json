@@ -1,5 +1,5 @@
 {
-  "name": "retrysafe",
+  "name": "@retrysafe/cli",
   "version": "0.1.0",
   "description": "The retrysafe command line: test, run and profile.",
   "keywords": [
@@ -17,6 +17,9 @@
     "type": "git",
     "url": "git+https://github.com/retrysafe/retrysafe.git",
     "directory": "packages/cli"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "bugs": {
     "email": "hello@retrysafe.com"

@@ -3,7 +3,7 @@
 //
 // It connects to a gateway, finds the send_email tool, and sends one email with its own operation
 // ID (in the request's _meta). The example server loses the reply to that first call on purpose, so
-// the agent does what MCP tells a client to do when a reply never comes: it asks again, with the
+// the agent does what many agents do when a reply never comes: it asks again, with the
 // same ID. The agent prints what it was told each time and a final line that starts with RESULT
 // and holds the same facts as JSON.
 //

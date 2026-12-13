@@ -19,6 +19,7 @@ import {
   type ForwardingProxy,
   leaksSecret,
   record,
+  requireBudget,
   SANDBOX_ENABLED,
   sandboxKeys,
   sleep,
@@ -84,6 +85,7 @@ describe.skipIf(!SANDBOX_ENABLED)(
   "Resend: fault-injected sends through the hardened server",
   () => {
     beforeAll(() => {
+      requireBudget("resend", 3);
       key = sandboxKeys().resend;
       if (key === "") throw new Error("RESEND_API_KEY is not set in .env.");
       dir = tempDir("retrysafe-sandbox-resend-");

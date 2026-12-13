@@ -1091,8 +1091,8 @@ export function createGuard(options: GuardOptions): Guard {
   async function executeMutatingCall(req: GuardRequest): Promise<InternalResult> {
     const hash = argumentHash(req.args);
 
-    // EG-034: after a broken stream the protocol tells the client to re-issue the
-    // request. With no operation ID, an identical call to an operation whose outcome is not
+    // EG-034: after a broken stream the client sends the request again as a new
+    // request (many clients do; the specification does not require it). With no operation ID, an identical call to an operation whose outcome is not
     // known for sure is that re-issue, not a new intent: open, reconciled as unresolved,
     // reconciled as not executed (a read-only check can be wrong), or failed safely after an
     // ambiguous send. So is an identical call after a success whose reply provably never

@@ -5,8 +5,8 @@
  *
  * MCP 2026-07-28: every JSON-RPC request is its own POST, answered with JSON or with an SSE
  * stream scoped to that request. There are no sessions and no resuming. A broken stream loses
- * the request, and the protocol tells the client to send it again as a NEW request with a new
- * request id. For a mutating tool that is exactly how a blind duplicate happens, so a re-issue
+ * the request, and the client sends it again as a NEW request with a new
+ * request id (many clients do; the specification does not require it). For a mutating tool that is exactly how a blind duplicate happens, so a re-issue
  * carries no memory of the first attempt unless RetrySafe supplies it.
  *
  * The proxy forwards everything untouched except a `tools/call` for a mutating tool. That goes

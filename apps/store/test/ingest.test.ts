@@ -145,7 +145,7 @@ describe("POST /v1/reports: reports as retrysafe test writes them", () => {
     expect(badge).toContain("duplicates on lost response");
     const page = await (await h.get(`/report/${slug}`)).text();
     expect(page).toContain("create_charge");
-    expect(page).toContain("Duplicates found when the reply is lost");
+    expect(page).toContain("Repeats an action when the reply is lost");
   });
 
   it("ingests every report in a local retrysafe test run folder, when one is present", async () => {
@@ -643,7 +643,7 @@ describe("POST /v1/reports: anyone can upload, only signed uploads set the badge
       "duplicates on lost response",
     );
     const page = await (await h.get("/report/example-payments-server")).text();
-    expect(page).toContain("Duplicates found when the reply is lost");
+    expect(page).toContain("Repeats an action when the reply is lost");
     expect(page).not.toContain('class="verdict v-SAFE"');
     // The newer, unverified upload is shown as such.
     expect(page).toContain("A newer upload is unverified");

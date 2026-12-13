@@ -3,6 +3,6 @@ import { PACKAGE_NAME } from "../src/index.js";
 
 describe("retrysafe", () => {
   it("exports its package name", () => {
-    expect(PACKAGE_NAME).toBe("retrysafe");
+    expect(PACKAGE_NAME).toBe("@retrysafe/cli");
   });
 });

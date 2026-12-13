@@ -14,6 +14,19 @@ cat .retrysafe/sandbox/resend-<time>.json .retrysafe/sandbox/stripe-<time>.json 
 
 `sandboxRunId` in `tests/sandbox/support.ts` does the same.
 
+## Run sandbox-2026-11-16-a64cfbaabc
+
+Date: 2026-11-16 (UTC). Four runs were made that day. The first two failed, and the last passed 9 of 9. The passing run's ID is `a64cfbaabc`.
+
+What the failures were. The first two runs stopped on the sandbox's own daily request budget, which allowed 8 Resend calls a day. The budget refused before anything was sent to Resend. The test then reported the outcome as "uncertain", which hid the real cause: nothing had gone out, and the limit was ours.
+
+What changed:
+
+- The daily budget is now 16 Resend calls and 30 Stripe calls a day.
+- A budget refusal now fails early with a clear message that names the budget, instead of showing up as "uncertain".
+
+The run after the change passed all 9 tests: EG-050 and EG-052 against Stripe test mode, EG-051, EG-051b and EG-053 against Resend, the site's checkout check, and the site's email check. No results file shows a leaked key. Only Stripe test mode and Resend test addresses were used.
+
 ## Run sandbox-2026-11-08-e921ae475f
 
 Date: 2026-11-08 (UTC), 00:43. The fourth November 7 dispatch: the first run on a fresh UTC day after Lane BR's change, the form-post fix (`3aa8661`, deployed at `ffa3525`; CI passed on both). The run is on commit `c08690a`, whose code is `ffa3525`'s. All 9 tests in 4 files passed:

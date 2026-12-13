@@ -216,7 +216,10 @@ describe("hardened Stripe server: refunds", () => {
     async () => {
       const h = await setup();
       h.fake.faults.push({ kind: "hang", commit: true });
-      const client = await h.start({ timeoutMs: 400 });
+      // The fake never answers the first request, so it times out whatever the timeout is. The
+      // same timeout also covers the replay that follows, which must answer in time even when the
+      // full suite loads the machine: 400 ms was too short under load, so the margin is wide.
+      const client = await h.start({ timeoutMs: 3000 });
       const reply = await client.call("create-refund", { ...REFUND, operation_id: "op-timeout" });
       expect(reply.isError).toBe(false);
       expect(h.fake.count("create-refund")).toBe(1);

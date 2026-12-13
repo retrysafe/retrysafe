@@ -9,7 +9,8 @@
 import { escapeHtml } from "./escape.ts";
 
 export const GITHUB_REPO = "https://github.com/retrysafe/retrysafe";
-export const LIMITS_PAGE = "https://github.com/retrysafe/retrysafe/blob/main/docs/limits.md";
+/** The limits page is served by the site at /limits, built from docs/limits.md. */
+export const LIMITS_PAGE = "/limits";
 export const CONTACT_ADDRESS = "hello@retrysafe.com";
 /** The line at the foot of every page. The full company name stays on the Terms and Contact pages. */
 export const LEGAL_LINE = "© 2026 RetrySafe";
@@ -125,6 +126,22 @@ main.page > dl dd{margin:0}
 .main-nav a[aria-current=page]{text-decoration:underline;text-underline-offset:6px;text-decoration-thickness:2px}
 .main-nav a.cta,.main-nav a.cta:hover{background:var(--violet);color:#FFFFFF;padding:0 16px;border-radius:4px;text-decoration:none}
 .main-nav a.cta:hover{background:var(--violet-dark)}
+.nav-menu{margin:0;border:0;border-radius:0;padding:0;background:none}
+.nav-menu[open]{padding:0}
+.nav-menu>summary{display:none;list-style:none;cursor:pointer;min-height:44px;align-items:center;padding:0 4px;margin:0;border:0;border-radius:0;background:none;font-weight:700;font-size:17px;color:var(--ink)}
+.nav-menu>summary::after{content:"▾";margin-left:6px;font-size:14px}
+.nav-menu[open]>summary::after{content:"▴"}
+.nav-menu>summary::-webkit-details-marker{display:none}
+.nav-menu::details-content{content-visibility:visible}
+@supports not selector(::details-content){.nav-menu>summary{display:inline-flex}}
+@media (max-width:700px){
+.site-header{position:relative}
+.site-header .x{flex-wrap:nowrap;padding-top:8px;padding-bottom:8px}
+.nav-menu>summary{display:inline-flex}
+.nav-menu .main-nav{display:none;position:absolute;left:0;right:0;top:100%;z-index:5;background:#FFFFFF;border-bottom:1px solid var(--ink);flex-direction:column;align-items:stretch;gap:0;padding:8px 16px 16px}
+.nav-menu[open] .main-nav{display:flex}
+.nav-menu .main-nav a.cta{justify-content:center;margin-top:8px}
+}
 .site-footer{border-top:1px solid var(--ink);margin-top:48px}
 .site-footer .x{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;padding-top:20px;padding-bottom:20px;font-size:15px;color:var(--text)}
 .site-footer nav{display:flex;flex-wrap:wrap;gap:0 20px}
@@ -200,6 +217,8 @@ body{font-size:17px}
 .table-wrap.stack tbody tr:first-child{border-top:0}
 .table-wrap.stack td{display:block;padding:0;border:0}
 .table-wrap.stack td:last-child{flex-basis:100%}
+.table-wrap.stack tbody th{flex-basis:100%;padding:0;border:0}
+.site-footer nav{display:grid;grid-template-columns:repeat(3,auto);justify-content:start;gap:0 24px}
 .x{padding-left:16px;padding-right:16px}
 main.page{padding:32px 16px 16px}
 .lead{font-size:19px}
@@ -221,6 +240,8 @@ export interface ShellOptions {
   /** True once the report is published: the header then links to it. */
   reportPublished: boolean;
   noindex?: boolean;
+  /** The full canonical address of a public page; emits a canonical link. */
+  canonical?: string;
   /** Full-width page: the page itself lays out its sections. Default: a padded column. */
   flush?: boolean;
   /** The id of the main element, which the skip link points to. Default "main". */
@@ -232,12 +253,16 @@ export interface ShellOptions {
   baseUrl?: string | undefined;
   /** Which share image to name in og:image. Default "site". */
   share?: "site" | "report" | undefined;
+  /** Public accounts shown as small text links in the footer (the site app passes publicAccounts). */
+  footerAccounts?: readonly { name: string; url: string }[] | undefined;
   /** A note above the header, e.g. the preview banner. Escaped text. */
   banner?: string;
   /** Smaller type for the owner's dense pages. */
   dense?: boolean;
   /** A private page answered for a signed-in person: the header says "Your account". */
   signedIn?: boolean;
+  /** With `signedIn`: the person is the owner, so the header also links to the dashboard. */
+  owner?: boolean;
   /**
    * A bare frame: the logo and a sign-in link in the header, only the legal line in the footer.
    * The site's pre-launch page uses it, so it carries no product links.
@@ -254,30 +279,50 @@ const FOOTER_LINKS: readonly { href: string; label: string }[] = [
   { href: "/terms", label: "Terms" },
   { href: "/privacy", label: "Privacy" },
   { href: "/refunds", label: "Refunds" },
-  { href: "/acceptable-use", label: "Acceptable use" },
-  { href: "/email-policy", label: "How we email" },
   { href: LIMITS_PAGE, label: "Limits" },
   { href: "/news", label: "News" },
   { href: "/contact", label: "Contact" },
 ];
 
 /**
+ * The header's session links. Signed out: "Sign in". Signed in: "Your account", and for the owner
+ * an "Owner" link to the dashboard. The site's router puts these into any page answered for a
+ * signed-in person (apps/site/src/session-header.ts), so every page knows the session.
+ */
+export function sessionLinks(path: string, signedIn: boolean, owner: boolean): string {
+  const link = (href: string, label: string) =>
+    `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${escapeHtml(label)}</a>`;
+  if (!signedIn) return link("/sign-in", "Sign in");
+  return owner
+    ? `${link("/account", "Your account")}\n${link("/owner", "Owner")}`
+    : link("/account", "Your account");
+}
+
+/**
  * The header. `signedIn` is true only on private per-request pages that were answered for a
  * signed-in person: the "Sign in" link then reads "Your account" and goes to /account. Public pages
  * are cached for everyone, so they never pass it and always say "Sign in".
  */
-export function renderHeader(path: string, reportPublished: boolean, signedIn = false): string {
+export function renderHeader(
+  path: string,
+  reportPublished: boolean,
+  signedIn = false,
+  owner = false,
+): string {
   const link = (href: string, label: string) =>
     `<a href="${href}"${path === href ? ' aria-current="page"' : ""}>${escapeHtml(label)}</a>`;
   return `<header class="site-header">
 <div class="x">
 ${logoPill()}
+<details class="nav-menu">
+<summary>Menu</summary>
 <nav class="main-nav" aria-label="Main">
 ${link("/pricing", "Pricing")}
 ${link("/docs", "Docs")}
-${reportPublished ? `${link("/report-v1", "Report")}\n` : ""}${signedIn ? link("/account", "Your account") : link("/sign-in", "Sign in")}
-<a class="cta" href="/pricing">Test my server</a>
+${reportPublished ? `${link("/report-v1", "Report")}\n` : ""}${sessionLinks(path, signedIn, owner)}
+<a class="cta" href="/scan">Scan my server</a>
 </nav>
+</details>
 </div>
 </header>`;
 }
@@ -301,14 +346,20 @@ export function renderMinimalFooter(): string {
 </footer>`;
 }
 
-export function renderFooter(): string {
+export function renderFooter(accounts: readonly { name: string; url: string }[] = []): string {
   const links = FOOTER_LINKS.map(
     (l) => `<a href="${escapeHtml(l.href)}">${escapeHtml(l.label)}</a>`,
   );
+  const elsewhere =
+    accounts.length === 0
+      ? ""
+      : `\n<nav aria-label="RetrySafe elsewhere">${accounts
+          .map((a) => `<a href="${escapeHtml(a.url)}" rel="noopener">${escapeHtml(a.name)}</a>`)
+          .join("")}</nav>`;
   return `<footer class="site-footer">
 <div class="x">
 <span>${escapeHtml(LEGAL_LINE)}</span>
-<nav aria-label="Footer">${links.join("")}</nav>
+<nav aria-label="Footer">${links.join("")}</nav>${elsewhere}
 </div>
 </footer>`;
 }
@@ -341,9 +392,11 @@ export function renderShell(o: ShellOptions): string {
 <title>${escapeHtml(o.title)}</title>
 ${description}
 ${o.noindex === true ? `<meta name="robots" content="noindex, nofollow">` : ""}
+${o.canonical === undefined ? "" : `<link rel="canonical" href="${escapeHtml(o.canonical)}">`}
 ${social}
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/favicon-16.png" type="image/png" sizes="16x16">
 <link rel="preload" href="/fonts/hanken-grotesk-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/hanken-grotesk-latin-800-normal.woff2" as="font" type="font/woff2" crossorigin>
 <style>${BRAND_STYLE}${o.extraStyle ?? ""}</style>
@@ -351,11 +404,11 @@ ${social}
 <body${o.dense === true ? ' class="dense"' : ""}>
 <a class="skip" href="#${escapeHtml(mainId)}">${escapeHtml(o.skipLabel ?? "Skip to content")}</a>
 ${o.banner === undefined ? "" : `<p class="stage" role="note">${escapeHtml(o.banner)}</p>`}
-${o.minimal === true ? renderMinimalHeader() : renderHeader(o.path, o.reportPublished, o.signedIn === true)}
+${o.minimal === true ? renderMinimalHeader() : renderHeader(o.path, o.reportPublished, o.signedIn === true, o.owner === true)}
 <main id="${escapeHtml(mainId)}" class="${o.flush === true ? "flush" : "page"}">
 ${o.body}
 </main>
-${o.minimal === true ? renderMinimalFooter() : renderFooter()}
+${o.minimal === true ? renderMinimalFooter() : renderFooter(o.footerAccounts)}
 </body>
 </html>`;
 }

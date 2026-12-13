@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 import { findRepeatKey } from "../key-names.ts";
 import { bodyFactsOf, bodyOf, bodyShapeOf } from "../repeat-shape.ts";
@@ -62,6 +63,12 @@ export interface IdempotencyRules {
   readonly concurrent: FakeReply;
   /** Header added to a replayed answer. */
   readonly replayHeader?: readonly [string, string];
+  /**
+   * Where a key is remembered. "account" (the default): one key, one request, anywhere. "path":
+   * the same key may be used once on each method and path, as a provider that scopes keys per
+   * endpoint allows (Resend's own MCP server sends one key to create a draft and to send it).
+   */
+  readonly scope?: "account" | "path";
 }
 
 export interface RespondContext {
@@ -547,7 +554,17 @@ export const STRIPE_PROFILE: HttpFakeProfile = {
   },
 };
 
-/** Resend: key only on `POST /emails` and `POST /emails/batch`; 409 errors. */
+/**
+ * Resend: the `Idempotency-Key` header on the endpoints Resend documents it for
+ * (https://resend.com/docs/dashboard/emails/idempotency-keys and each endpoint's reference page):
+ * `POST /emails`, `POST /emails/batch`, and the inbox endpoints that create a draft, send a draft,
+ * and reply to or forward a thread email. 409 errors; a replay carries `idempotent-replayed: true`.
+ * Keys are remembered per endpoint: Resend's own server sends one key to create a draft and then
+ * to send it, which only works if the two are kept apart.
+ */
+const RESEND_IDEMPOTENT_PATHS =
+  /^\/(emails(\/batch)?|inboxes\/[^/]+\/(drafts(\/[^/]+\/send)?|threads\/[^/]+\/emails\/[^/]+\/(reply|forward)))\/?$/;
+
 export const RESEND_PROFILE: HttpFakeProfile = {
   name: "resend",
   idPrefix: "em",
@@ -555,7 +572,9 @@ export const RESEND_PROFILE: HttpFakeProfile = {
   idempotency: {
     header: "idempotency-key",
     methods: ["POST"],
-    paths: /^\/emails(\/batch)?\/?$/,
+    paths: RESEND_IDEMPOTENT_PATHS,
+    scope: "path",
+    replayHeader: ["idempotent-replayed", "true"],
     mismatch: {
       status: 409,
       body: {
@@ -672,7 +691,7 @@ export class HttpFakeProvider {
   readonly #replays: HttpFakeReplay[] = [];
   readonly #remembered = new Map<string, Remembered>();
   readonly #store = new Map<string, unknown>();
-  #server: Server | undefined;
+  #servers: Server[] = [];
   #counter = 0;
 
   constructor(options: HttpFakeOptions = {}) {
@@ -707,28 +726,49 @@ export class HttpFakeProvider {
 
   /** Listen on a port (0 picks one). Resolves with the base URL. */
   async listen(port = 0, host = "127.0.0.1"): Promise<string> {
-    const server = createServer((req, res) => {
-      void this.#handle(req, res).catch((error: unknown) => {
-        this.#onRequest?.(`ERROR ${String(error)}`);
-        if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
-        res.end(JSON.stringify({ error: { message: String(error) } }));
-      });
+    const server = createServer((req, res) => this.#serve(req, res));
+    return this.#start(server, port, host, "http");
+  }
+
+  /**
+   * Also listen for HTTPS, with one certificate (which may name several hosts). Used by the report
+   * runs to stand in for providers whose address is written into a server's code: the certificate
+   * is signed by a test authority made for that run and trusted only inside the server's container.
+   */
+  async listenTls(
+    port: number,
+    host: string,
+    credentials: { readonly cert: string; readonly key: string },
+  ): Promise<string> {
+    const server = createTlsServer(credentials, (req, res) => this.#serve(req, res));
+    return this.#start(server, port, host, "https");
+  }
+
+  #serve(req: IncomingMessage, res: ServerResponse): void {
+    void this.#handle(req, res).catch((error: unknown) => {
+      this.#onRequest?.(`ERROR ${String(error)}`);
+      if (!res.headersSent) res.writeHead(500, { "content-type": "application/json" });
+      res.end(JSON.stringify({ error: { message: String(error) } }));
     });
-    this.#server = server;
+  }
+
+  async #start(server: Server, port: number, host: string, scheme: string): Promise<string> {
+    this.#servers.push(server);
     await new Promise<void>((ok, fail) => {
       server.once("error", fail);
       server.listen(port, host, () => ok());
     });
     const address = server.address() as AddressInfo;
-    return `http://${address.address === "::" || address.address === "0.0.0.0" ? "127.0.0.1" : address.address}:${address.port}`;
+    return `${scheme}://${address.address === "::" || address.address === "0.0.0.0" ? "127.0.0.1" : address.address}:${address.port}`;
   }
 
   async close(): Promise<void> {
-    const server = this.#server;
-    this.#server = undefined;
-    if (server === undefined) return;
-    server.closeAllConnections();
-    await new Promise<void>((ok) => server.close(() => ok()));
+    const servers = this.#servers;
+    this.#servers = [];
+    for (const server of servers) {
+      server.closeAllConnections();
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
   }
 
   #write(line: unknown): void {
@@ -794,7 +834,9 @@ export class HttpFakeProvider {
       (rules.paths === undefined || rules.paths.test(request.path));
 
     if (keyed && rules !== undefined && headerValue !== undefined) {
-      const seen = this.#remembered.get(headerValue);
+      const memoryKey =
+        rules.scope === "path" ? `${request.method} ${request.path}\n${headerValue}` : headerValue;
+      const seen = this.#remembered.get(memoryKey);
       if (seen !== undefined) {
         if (seen.fingerprint !== fingerprint(request)) return rules.mismatch;
         if (seen.state === "running" || seen.reply === undefined) return rules.concurrent;
@@ -818,7 +860,7 @@ export class HttpFakeProvider {
         reply: undefined,
         effectId: this.#newId(),
       };
-      this.#remembered.set(headerValue, entry);
+      this.#remembered.set(memoryKey, entry);
       const reply = await this.#commit(request, key, entry.effectId);
       entry.reply = reply;
       entry.state = "done";

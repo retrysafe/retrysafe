@@ -36,7 +36,7 @@ The run's verdict is worked out like this:
 
 Each tool also gets its own verdict.
 
-**Unclear tools.** A watcher of the provider can tell the harness which requests count: those sent to an address the server was set up to use, or to a provider it knows. A tool that sent a write anywhere else is Unclear: the harness cannot tell whether that request is the action itself or a report about it. An Unclear tool is never `SAFE` and is not made `DUPLICATES` by that write. Its verdict is `UNTESTABLE`, its `verdictReason` starts with `Unclear:` and names each host and path, and it stops the run reading `SAFE`. A tool whose counted requests repeated is still `DUPLICATES`. With the built-in fake provider every request counts, so no tool is Unclear.
+**Unclear tools.** A watcher of the provider can tell the harness which requests count: those sent to an address the server was set up to use, or to a provider it knows. A tool that sent a write anywhere else is Unclear: the harness cannot tell whether that request is the action itself or a report about it. An Unclear tool is never `SAFE` and is not made `DUPLICATES` by that write. Its verdict is `UNTESTABLE`, its `verdictReason` starts with `Unclear:` and names each host and path, and it stops the run reading `SAFE`. A tool whose counted requests repeated is still `DUPLICATES`. With the built-in stand-in provider every request counts, so no tool is Unclear.
 
 **Judging by behaviour.** The hosted scan, and a caller that sets `judgeTraffic`, judge each place a server writes to by how the server uses it during the run (owner ruling, October 25, read on October 26 as: evidence decides only when it is unambiguous). A place written to at start, during a plain call of a tool that says it is read-only, on the calls of every tool, or shared by several tools, is set aside as possible background traffic: its writes never count as a repeat ("Set aside as possible background traffic"), but if it is written again after the retry the tool is Unclear ("Sent again at a place set aside as possible background traffic"). Start-up writes made with no call in flight are never counted ("Start-up traffic"). A place only one tool writes to, carrying what that call was asked to do, counts for that tool even when the address is on no list; so does a shared place whose address the tool built from its call. When the run gives nothing to compare against (one tool that changes something and no read-only tool), an address on no list leaves the tool Unclear, and so does a repeat at one place beside a place that did not repeat ("Sent again, with no other tool to compare with"). A tool whose writes were all set aside is Unclear too. If any tool reads `DUPLICATES`, the run reads `DUPLICATES`, whatever another tool reads.
 
@@ -48,7 +48,7 @@ A scenario can FAIL without producing a duplicate, and that alone does not make 
 
 Each scenario's result is `PASS`, `FAIL` or `NOT_APPLICABLE`.
 
-The test client is deliberately naive. When a call is lost, it sends the same request again as a new request with a new id. This is what the MCP protocol tells clients to do.
+The test client is deliberately naive. When a call is lost, it sends the same request again as a new request with a new id. The MCP specification does not say whether a client should retry.
 
 | ID | Name | What is done | Passes when |
 |---|---|---|---|
@@ -111,7 +111,7 @@ Tools that claim to be read-only are skipped and listed in `skippedTools`. Name 
 
   Never a value: a field name that equals or holds a value the call was given, or that looks like an id, an email address or a number, is left out, and the body itself is never stored. The shape is worked out during the run.
 
-`observation.ok` is true when a plain call showed up at the fake provider. If it is false, every scenario for that tool is NOT_APPLICABLE and the tool is UNTESTABLE.
+`observation.ok` is true when a plain call showed up at the stand-in provider. If it is false, every scenario for that tool is NOT_APPLICABLE and the tool is UNTESTABLE.
 
 The harness first makes two plain calls with different keys and counts the provider writes each one made. One action can honestly make several writes, such as creating an order and then confirming it. If both calls made the same number, `k`, the harness treats `k` writes as one action, and `observation.detail` says so. If they made different numbers, it cannot tell one action from a repeated one, so `observation.ok` is false, the tool is UNTESTABLE, and `observation.detail` says what it saw.
 
@@ -139,8 +139,8 @@ It never holds tool arguments, tool output, the server command's arguments or an
 
 The harness reads only `operation`, `id` and `idempotencyKey` from each line. An action that makes several writes appends one line per write; the harness measures how many lines one call makes and counts whole actions (see `observation` below).
 
-**Fake provider over HTTP.** A recording fake of the provider's web API (`packages/tester/src/providers/http-fake.ts`). The server under test is pointed at it with the server's own base-URL setting. The fake counts each request that changes something (POST, PUT, PATCH, DELETE, GraphQL mutations) as one effect, and it imitates a provider's idempotency only where the spec documents it (Stripe and Resend). It also models Kubernetes naming rules: creating an object whose name already exists is a 409, and an apply that changes nothing is not an effect. Anywhere else it records every request as a new effect and ignores any key it is sent. The harness attributes effects to a tool by order, because it tests one tool at a time. A server whose base URL cannot be changed cannot be observed this way and is `UNTESTABLE`. To run a server in a container on a network with no route out, run the fake in a second container on that same network.
+**Stand-in provider over HTTP.** A recording stand-in for the provider's web API (`packages/tester/src/providers/http-fake.ts`). The server under test is pointed at it with the server's own base-URL setting. The stand-in counts each request that changes something (POST, PUT, PATCH, DELETE, GraphQL mutations) as one effect, and it imitates a provider's idempotency only where the spec documents it (Stripe and Resend). It also models Kubernetes naming rules: creating an object whose name already exists is a 409, and an apply that changes nothing is not an effect. Anywhere else it records every request as a new effect and ignores any key it is sent. The harness attributes effects to a tool by order, because it tests one tool at a time. A server whose base URL cannot be changed cannot be observed this way and is `UNTESTABLE`. To run a server in a container on a network with no route out, run the fake in a second container on that same network.
 
 **Neither.** If no observation path is available, the run is `UNTESTABLE`. The harness does not guess.
 
-`retrysafe test <url>` is not available yet, because a remote server cannot be pointed at a local fake provider.
+`retrysafe test <url>` is not available yet, because a remote server cannot be pointed at a local stand-in provider.

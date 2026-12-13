@@ -188,7 +188,7 @@ describe("GET /report/<slug>", () => {
     expect(page).toContain("Result for this tool");
     expect(page).toContain("The server acted once and the repeat did not act again.");
     expect(page).toContain("Reproduce this");
-    expect(page).toContain("npx retrysafe test -- npx -y example-mail-mcp@");
+    expect(page).toContain("npx -y @retrysafe/cli test -- npx -y example-mail-mcp@");
     expect(page).toContain("The server on its own");
     expect(page).toContain("Protocol version the server spoke: 2025-11-25");
     expect(page).toContain("Not applicable");
@@ -201,9 +201,9 @@ describe("GET /report/<slug>", () => {
     const h = harness();
     await ingestId(h, duplicatesReport());
     const page = await (await h.get("/report/dupe-mcp")).text();
-    expect(page).toContain("Duplicates found when the reply is lost");
+    expect(page).toContain("Repeats an action when the reply is lost");
     expect(page).toContain("Fail");
-    expect(page).toContain("npx retrysafe test -- npx -y dupe-mcp@");
+    expect(page).toContain("npx -y @retrysafe/cli test -- npx -y dupe-mcp@");
   });
 
   it("shows a message for a server with no tested tools", async () => {

@@ -32,6 +32,40 @@ export interface RunArgs {
   readonly callMaxMs: number | undefined;
   readonly command: string;
   readonly commandArgs: readonly string[];
+  readonly team: TeamFlags;
+}
+
+/** `--team-profiles`, `--dry-run` and `--site` of `retrysafe run`. */
+export interface TeamFlags {
+  readonly teamProfiles: boolean;
+  /** With --team-profiles: print what would be fetched and run nothing. */
+  readonly dryRun: boolean;
+  readonly site: string | undefined;
+}
+
+const TEAM_OPTIONS = {
+  "team-profiles": { type: "boolean" },
+  "dry-run": { type: "boolean" },
+  site: { type: "string" },
+} as const;
+
+function teamFlags(values: {
+  "team-profiles"?: boolean | undefined;
+  "dry-run"?: boolean | undefined;
+  site?: string | undefined;
+}): TeamFlags {
+  const teamProfiles = values["team-profiles"] === true;
+  const dryRun = values["dry-run"] === true;
+  if (dryRun && !teamProfiles) {
+    throw new UsageError(
+      "--dry-run for run needs --team-profiles. Usage: retrysafe run --team-profiles --dry-run",
+    );
+  }
+  if (values.site !== undefined && !teamProfiles) {
+    throw new UsageError("--site for run needs --team-profiles.");
+  }
+  if (values.site === "") throw new UsageError("--site needs a web address.");
+  return { teamProfiles, dryRun, site: values.site };
 }
 
 /**
@@ -79,6 +113,7 @@ export interface RunHttpArgs {
   readonly callTimeoutMs: number | undefined;
   /** The most one protected call may take in all. */
   readonly callMaxMs: number | undefined;
+  readonly team: TeamFlags;
 }
 
 /**
@@ -208,6 +243,7 @@ export function parseRunHttpArgs(argv: readonly string[]): RunHttpArgs {
         "trust-annotations": { type: "boolean" },
         "call-timeout-ms": { type: "string" },
         "call-max-ms": { type: "string" },
+        ...TEAM_OPTIONS,
       },
     }),
   );
@@ -244,6 +280,7 @@ export function parseRunHttpArgs(argv: readonly string[]): RunHttpArgs {
     trustAnnotations: values["trust-annotations"] === true,
     callTimeoutMs: parseCallTimeout(values["call-timeout-ms"]),
     callMaxMs: parseCallMax(values["call-max-ms"]),
+    team: teamFlags(values),
   };
 }
 
@@ -253,14 +290,16 @@ export function parseRunHttpArgs(argv: readonly string[]): RunHttpArgs {
  */
 export function parseRunArgs(argv: readonly string[], cwd: string = process.cwd()): RunArgs {
   const split = argv.indexOf("--");
-  if (split < 0 || split === argv.length - 1) {
+  // A team-profiles dry run starts nothing, so it needs no command.
+  const dryRunOnly = split < 0 && argv.includes("--team-profiles") && argv.includes("--dry-run");
+  if (!dryRunOnly && (split < 0 || split === argv.length - 1)) {
     throw new UsageError(
       "Missing the server command. Usage: retrysafe run [options] -- <command> [args...]",
     );
   }
   const { values, positionals } = usage(() =>
     parseArgs({
-      args: argv.slice(0, split),
+      args: split < 0 ? [...argv] : argv.slice(0, split),
       allowPositionals: true,
       options: {
         ledger: { type: "string" },
@@ -269,14 +308,15 @@ export function parseRunArgs(argv: readonly string[], cwd: string = process.cwd(
         "trust-annotations": { type: "boolean" },
         "call-timeout-ms": { type: "string" },
         "call-max-ms": { type: "string" },
+        ...TEAM_OPTIONS,
       },
     }),
   );
   if (positionals.length > 0) {
     throw new UsageError(`Unexpected argument before "--": ${positionals[0]}`);
   }
-  const command = argv[split + 1] as string;
-  const commandArgs = argv.slice(split + 2);
+  const command = split < 0 ? "" : (argv[split + 1] as string);
+  const commandArgs = split < 0 ? [] : argv.slice(split + 2);
 
   const profiles = parseProfileFlags(values.profile);
   const callTimeoutMs = parseCallTimeout(values["call-timeout-ms"]);
@@ -292,6 +332,7 @@ export function parseRunArgs(argv: readonly string[], cwd: string = process.cwd(
     callMaxMs,
     command,
     commandArgs,
+    team: teamFlags(values),
   };
 }
 

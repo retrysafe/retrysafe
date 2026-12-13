@@ -18,7 +18,7 @@ import {
 import { PLACEHOLDER_ARTICLE } from "../src/report-article.placeholder.ts";
 import { createWorker } from "../src/worker.ts";
 import { duplicatesReport, validReport } from "./fixtures.ts";
-import { BASE, harness } from "./helpers.ts";
+import { BASE, harness, REPORT_KEY } from "./helpers.ts";
 
 const STORE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const escaped = (text: string) =>
@@ -42,12 +42,12 @@ describe("home page", () => {
     expect(WHAT_IT_IS).toHaveLength(2);
     for (const sentence of WHAT_IT_IS)
       expect(page).toContain(escaped(sentence).replace(/'/g, "&#39;"));
-    expect(NPX_LINE).toBe("npx retrysafe test -- <your server command>");
+    expect(NPX_LINE).toBe("npx @retrysafe/cli test -- <your server command>");
     expect(page).toContain(`<code>${escaped(NPX_LINE)}</code>`);
     expect(page).toContain(`href="${GITHUB_URL}"`);
     expect(page).toContain(`href="${LIMITS_URL}"`);
     expect(GITHUB_URL).toBe("https://github.com/retrysafe/retrysafe");
-    expect(LIMITS_URL).toBe("https://github.com/retrysafe/retrysafe/blob/main/docs/limits.md");
+    expect(LIMITS_URL).toBe("/limits");
     expect(page).toContain("hello@retrysafe.com");
   });
 
@@ -158,33 +158,34 @@ describe("report pages when REPORT_PUBLISHED is true", () => {
     expect(await (await h.get(RESULTS_PATH)).text()).toContain(
       "No server results have been published yet.",
     );
-    await h.post(validReport());
-    await h.post(duplicatesReport());
+    const a = (await (await h.postWithKey(validReport(), REPORT_KEY)).json()) as { id: string };
+    const b = (await (await h.postWithKey(duplicatesReport(), REPORT_KEY)).json()) as {
+      id: string;
+    };
     const res = await h.get(RESULTS_PATH);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
     const page = await res.text();
-    expect(page).toContain('href="/report/example-mail-mcp"');
-    expect(page).toContain('href="/report/dupe-mcp"');
+    // Each row links to its exact report, by id.
+    expect(page).toContain(`href="/report/example-mail-mcp?r=${a.id}"`);
+    expect(page).toContain(`href="/report/dupe-mcp?r=${b.id}"`);
     expect(page).toContain("Example Mail MCP");
     expect(page).toContain("Dupe MCP");
     expect(page).toContain("Safe when the reply is lost");
-    expect(page).toContain("Duplicates found");
-    expect(page).toContain("Unverified");
+    expect(page).toContain("Repeats");
+    expect(page).toContain("Run by RetrySafe");
+    expect(page).not.toContain("Unverified");
     // Sorted by name: Dupe before Example Mail.
     expect(page.indexOf("Dupe MCP")).toBeLessThan(page.indexOf("Example Mail MCP"));
-    // A verified upload is shown as verified.
-    await h.postVerified(validReport(), "acme/example-mail-mcp");
-    expect(await (await h.get(RESULTS_PATH)).text()).toContain("Verified");
   });
 
   it("escapes server names in the index", async () => {
     const h = harness({ REPORT_PUBLISHED: "true" });
     h.db.raw.exec(
-      `INSERT INTO reports (id, server_slug, server_version, result, scenarios_json, created_at)
-       VALUES ('rpt_aaaaaaaaaaaaaaaaaaaaaaaa', 'x', '1', 'SAFE', '{}', '2026-10-12T10:00:00.000Z');
-       INSERT INTO servers (slug, display_name, latest_report_id)
-       VALUES ('x', '<script>alert(1)</script>', 'rpt_aaaaaaaaaaaaaaaaaaaaaaaa');`,
+      `INSERT INTO reports (id, server_slug, server_version, result, scenarios_json, created_at, run_by_retrysafe)
+       VALUES ('rpt_aaaaaaaaaaaaaaaaaaaaaaaa', 'x', '1', 'SAFE', '{}', '2026-10-12T10:00:00.000Z', 1);
+       INSERT INTO servers (slug, display_name, latest_report_id, latest_retrysafe_report_id)
+       VALUES ('x', '<script>alert(1)</script>', 'rpt_aaaaaaaaaaaaaaaaaaaaaaaa', 'rpt_aaaaaaaaaaaaaaaaaaaaaaaa');`,
     );
     const page = await (await h.get(RESULTS_PATH)).text();
     expect(page).not.toContain("<script>");

@@ -66,15 +66,15 @@ importers:
 
   packages/demo:
     dependencies:
+      '@retrysafe/cli':
+        specifier: workspace:*
+        version: link:../cli
       '@retrysafe/server-stripe':
         specifier: workspace:*
         version: link:../servers/stripe
       '@retrysafe/tester':
         specifier: workspace:*
         version: link:../tester
-      retrysafe:
-        specifier: workspace:*
-        version: link:../cli
 
   packages/profiles:
     dependencies:
@@ -122,12 +122,12 @@ importers:
         specifier: workspace:^
         version: link:../../sdk
     devDependencies:
+      '@retrysafe/cli':
+        specifier: workspace:^
+        version: link:../../cli
       '@retrysafe/tester':
         specifier: workspace:^
         version: link:../../tester
-      retrysafe:
-        specifier: workspace:^
-        version: link:../../cli
 
   packages/servers/stripe:
     dependencies:
@@ -141,12 +141,12 @@ importers:
         specifier: workspace:^
         version: link:../../sdk
     devDependencies:
+      '@retrysafe/cli':
+        specifier: workspace:^
+        version: link:../../cli
       '@retrysafe/tester':
         specifier: workspace:^
         version: link:../../tester
-      retrysafe:
-        specifier: workspace:^
-        version: link:../../cli
 
   packages/tester:
     dependencies:

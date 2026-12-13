@@ -136,12 +136,19 @@ inputs:
       marker out. Any value other than "true" also leaves it out.
     required: false
     default: "true"
+  cli-version:
+    description: >-
+      The version of the @retrysafe/cli package on npm that the action runs, as an exact version
+      such as 0.1.0. Used only when cli-path is empty. A range or a tag such as latest is refused.
+    required: false
+    default: "0.1.0"
   cli-path:
     description: >-
-      Path to a built RetrySafe command line (a bin.js file). The action runs
-      "node <cli-path>". Required: RetrySafe is not published to npm yet, so the action has no
-      package to download, and without this input it stops with an error and runs nothing.
-    required: true
+      Path to a RetrySafe command line you built yourself (a bin.js file). When set, the action
+      runs "node <cli-path>" and downloads nothing. When empty, the action runs the published
+      package, "npx @retrysafe/cli@<cli-version>".
+    required: false
+    default: ""
 
 outputs:
   verdict:
@@ -173,6 +180,7 @@ runs:
         RS_THROUGH_RUNTIME: ${{ inputs.through-runtime }}
         RS_OUT: ${{ inputs.out }}
         RS_CLI_PATH: ${{ inputs.cli-path }}
+        RS_CLI_VERSION: ${{ inputs.cli-version }}
       run: |
         set -u
 
@@ -184,18 +192,21 @@ runs:
           exit 0
         fi
 
-        # Fail closed. RetrySafe is not published to npm, so the action has no package name to
-        # run. Running an unscoped name the project does not hold would run whoever's code holds
-        # that name on npm. Until publishing is approved, the caller builds the command line and
-        # passes its path.
-        if [ -z "$RS_CLI_PATH" ]; then
-          echo "::error::The cli-path input is required. RetrySafe is not published to npm yet, so the action cannot download it. Build the command line (pnpm install && pnpm build) and pass the path to packages/cli/dist/bin.js as cli-path. See action/README.md, 'Using it before the release'."
-          echo "verdict=ERROR" >> "$GITHUB_OUTPUT"
-          echo "exit-code=2" >> "$GITHUB_OUTPUT"
-          echo "report-path=$RS_OUT" >> "$GITHUB_OUTPUT"
-          exit 0
+        # A path means a command line the caller built: run it and download nothing. With no
+        # path, run the published package at one exact version. Only an exact version is
+        # accepted, so the step never runs whatever a tag or range happens to point at today.
+        if [ -n "$RS_CLI_PATH" ]; then
+          cli=(node "$RS_CLI_PATH")
+        else
+          if ! [[ "$RS_CLI_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::The cli-version input must be an exact version such as 0.1.0. Nothing was run."
+            echo "verdict=ERROR" >> "$GITHUB_OUTPUT"
+            echo "exit-code=2" >> "$GITHUB_OUTPUT"
+            echo "report-path=$RS_OUT" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          cli=(npx --yes "@retrysafe/cli@$RS_CLI_VERSION")
         fi
-        cli=(node "$RS_CLI_PATH")
 
         # A report left in the output folder by an earlier run must never be read as this run's
         # result. Remove all three files before starting.

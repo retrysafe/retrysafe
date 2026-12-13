@@ -56,7 +56,7 @@
     "@retrysafe/sdk": "workspace:^"
   },
   "devDependencies": {
-    "retrysafe": "workspace:^",
+    "@retrysafe/cli": "workspace:^",
     "@retrysafe/tester": "workspace:^"
   }
 }

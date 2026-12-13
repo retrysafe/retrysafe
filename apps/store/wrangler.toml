@@ -8,6 +8,13 @@ name = "retrysafe-store"
 main = "src/worker.ts"
 compatibility_date = "2026-10-01"
 
+# Logs, set on purpose (28 November; Cloudflare bills logs by volume from 1 December 2026). They are
+# for finding a failed upload or report page. This Worker shares the account's included allowance
+# with the site Worker and its containers (see apps/site/wrangler.toml). Half of the requests are logged.
+[observability]
+enabled = true
+head_sampling_rate = 0.5
+
 [vars]
 # Base URL used when the Worker builds links in ingest replies.
 PUBLIC_BASE_URL = "https://retrysafe.com"

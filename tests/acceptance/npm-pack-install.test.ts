@@ -3,7 +3,7 @@
  * Nothing is published and nothing is written to the npm registry.
  *
  *   NPM-1  The script packs, installs into an empty folder outside the repo, and finishes.
- *   NPM-2  `npx retrysafe test -- <fake server>` in that folder wrote a well-formed report.
+ *   NPM-2  `npx @retrysafe/cli test -- <fake server>` in that folder wrote a well-formed report.
  *   NPM-3  Every packed manifest is publishable: a real version, no private flag, no workspace
  *          ranges, licence, repository, engines, and public access for the scoped ones.
  *   NPM-4  No tarball holds planning files, private notes or anything shaped like a key.
@@ -43,7 +43,7 @@ const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
 
 /** The public set: what a user can run or import. Order does not matter. */
 const PUBLIC: Readonly<Record<string, string>> = {
-  "packages/cli": "retrysafe",
+  "packages/cli": "@retrysafe/cli",
   "packages/core": "@retrysafe/core",
   "packages/profiles": "@retrysafe/profiles",
   "packages/proxy": "@retrysafe/proxy",
@@ -185,12 +185,12 @@ describe("the npm packages, packed and installed", () => {
     expect(scriptStatus, scriptOutput).toBe(0);
     expect(work.startsWith(repoRoot)).toBe(false);
     expect(tarballs()).toHaveLength(Object.keys(PUBLIC).length);
-    expect(existsSync(join(work, "project", "node_modules", "retrysafe", "package.json"))).toBe(
-      true,
-    );
+    expect(
+      existsSync(join(work, "project", "node_modules", "@retrysafe", "cli", "package.json")),
+    ).toBe(true);
   });
 
-  it("NPM-2: npx retrysafe test against the fake server writes a well-formed report", () => {
+  it("NPM-2: npx @retrysafe/cli test against the fake server writes a well-formed report", () => {
     const out = join(work, "project", "retrysafe-report");
     for (const name of ["report.json", "report.md", "badge.svg"]) {
       expect(existsSync(join(out, name)), name).toBe(true);
@@ -238,7 +238,7 @@ describe("the npm packages, packed and installed", () => {
         const deps = (m[field] ?? {}) as Record<string, string>;
         for (const [dep, range] of Object.entries(deps)) {
           expect(range, `${m.name} ${field} ${dep}`).not.toMatch(/workspace:/);
-          if (dep.startsWith("@retrysafe/") || dep === "retrysafe") {
+          if (dep.startsWith("@retrysafe/")) {
             expect(range, `${m.name} ${field} ${dep}`).toBe("^0.1.0");
           }
         }
@@ -431,7 +431,7 @@ describe("hosted history upload, from the installed package", () => {
   );
 });
 
-/** `@retrysafe/server-stripe` is packed as `retrysafe-server-stripe`; `retrysafe` as `retrysafe`. */
+/** `@retrysafe/server-stripe` is packed as `retrysafe-server-stripe`; `@retrysafe/cli` as `retrysafe-cli`. */
 function tarballName(name: string): string {
   return name.replace(/^@/, "").replace("/", "-");
 }

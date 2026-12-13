@@ -43,3 +43,6 @@ docs/private/
 
 # Report article built at deploy time from a Markdown file kept outside the repository
 apps/store/src/generated/
+
+# The owner's report preview, built at deploy time from the Markdown draft and the local raw reports
+apps/site/src/generated/
