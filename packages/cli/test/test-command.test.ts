@@ -2,7 +2,12 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
-import { fakeServerCommand, type Report, type StdioServerConfig } from "@retrysafe/tester";
+import {
+  ALL_HTTP_FAKE_PROFILES,
+  fakeServerCommand,
+  type Report,
+  type StdioServerConfig,
+} from "@retrysafe/tester";
 import { describe, expect, it } from "vitest";
 import { HELP, main, parseTestArgs, UsageError } from "../src/index.js";
 
@@ -134,7 +139,9 @@ describe("retrysafe test: exit codes and files", () => {
       expect(result.code).toBe(0);
       expect(result.out.split("\n")[0]).toContain("Result: SAFE.");
       expect(result.out).toContain("RESULT: SAFE");
-      expect(result.err).toContain("upload is not available yet");
+      expect(result.err).toContain("upload: true");
+      expect(result.err).toContain("id-token: write");
+      expect(result.err).toContain("https://retrysafe.com/docs#badge");
       expect(results(readReport(folder))).toMatchObject({ A: "PASS", B: "PASS", I: "PASS" });
       const report = readReport(folder);
       expect(report.verdict).toBe("SAFE");
@@ -215,6 +222,10 @@ describe("retrysafe test: exit codes and files", () => {
       );
       expect(result.code).toBe(3);
       expect(readReport(folder).tools[0]?.observation.ok).toBe(false);
+      expect(result.out).toContain("Nothing was observed");
+      expect(result.out).toContain("--http-fake <provider>");
+      expect(result.out).toContain(`(known: ${Object.keys(ALL_HTTP_FAKE_PROFILES).join(", ")})`);
+      expect(result.out).toContain("https://retrysafe.com/docs#quick-start");
     },
     SLOW,
   );

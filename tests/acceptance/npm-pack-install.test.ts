@@ -226,7 +226,7 @@ describe("the npm packages, packed and installed", () => {
         files?: string[];
       };
       names.push(m.name);
-      expect(m.version, m.name).toBe("0.1.0");
+      expect(m.version, m.name).toBe("0.1.1");
       expect(m.private, m.name).toBeUndefined();
       expect(m.license, m.name).toBe("Apache-2.0");
       expect(m.repository.url, m.name).toBe("git+https://github.com/retrysafe/retrysafe.git");
@@ -239,12 +239,12 @@ describe("the npm packages, packed and installed", () => {
         for (const [dep, range] of Object.entries(deps)) {
           expect(range, `${m.name} ${field} ${dep}`).not.toMatch(/workspace:/);
           if (dep.startsWith("@retrysafe/")) {
-            expect(range, `${m.name} ${field} ${dep}`).toBe("^0.1.0");
+            expect(range, `${m.name} ${field} ${dep}`).toBe("^0.1.1");
           }
         }
       }
       // What the manifest points at is in the tarball.
-      const root = join(unpacked, `${tarballName(m.name)}-0.1.0`, "package");
+      const root = join(unpacked, `${tarballName(m.name)}-0.1.1`, "package");
       const entries = [
         m.main,
         ...Object.values((m.bin ?? {}) as Record<string, string>),

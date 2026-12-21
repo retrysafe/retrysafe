@@ -66,6 +66,8 @@ async function charge(args: Record<string, unknown>): Promise<unknown> {
   }
 }
 
+const OLDER_REVISIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
 async function serve(line: string): Promise<void> {
   let message: unknown;
   try {
@@ -77,17 +79,23 @@ async function serve(line: string): Promise<void> {
   const id = message.id;
   if (id === undefined) return; // A notification: no answer.
   switch (message.method) {
-    case "initialize":
+    case "initialize": {
+      // Answer in the client's own revision when it is one we know: older clients (mcp-proxy
+      // 6.9.0 offers 2025-11-25) refuse a reply in a newer revision than they offered.
+      const params = isRecord(message.params) ? message.params : {};
+      const offered = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+      const protocolVersion = OLDER_REVISIONS.includes(offered) ? offered : "2026-07-28";
       write({
         jsonrpc: "2.0",
         id,
         result: {
-          protocolVersion: "2026-07-28",
+          protocolVersion,
           capabilities: { tools: {} },
           serverInfo: { name: "plain-stripe-mcp", version: "0.0.0" },
         },
       });
       return;
+    }
     case "tools/list":
       write({ jsonrpc: "2.0", id, result: { tools: [TOOL] } });
       return;

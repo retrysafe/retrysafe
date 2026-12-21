@@ -54,6 +54,8 @@ export interface ProviderEffect {
   readonly operation: string;
   readonly args: Readonly<Record<string, unknown>>;
   readonly idempotencyKey: string | null;
+  /** Whether the provider honours a repeat key for this operation (its `keyed` mode). */
+  readonly honoursKey?: boolean;
   /** ISO 8601. */
   readonly committedAt: string;
   readonly committedAtMs: number;
@@ -304,6 +306,7 @@ export class FakeProvider {
       operation,
       args: recordedArgs,
       idempotencyKey: key,
+      honoursKey: config.idempotency === "keyed",
       committedAt: new Date(committedAtMs).toISOString(),
       committedAtMs,
       object,

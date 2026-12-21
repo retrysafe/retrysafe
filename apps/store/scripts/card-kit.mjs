@@ -35,9 +35,9 @@ const logo = (size) =>
 const statement = `<div style="display:flex;flex-direction:column;gap:22px;width:100%;max-width:400px">
 <div style="background:#FFFFFF;border-radius:12px;padding:20px 24px 10px;display:flex;flex-direction:column">
 <span style="display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:20px;padding-bottom:12px;border-bottom:1px solid #E4E5E7"><span>Card activity</span><span style="font-family:'Martian Mono';font-weight:400;font-size:14px;color:#4A4656">•••• 4242</span></span>
-<span style="display:flex;justify-content:space-between;padding:14px 0;font-size:19px;font-weight:700"><span>Order by your agent</span><span>$49.00</span></span>
+<span style="display:flex;justify-content:space-between;padding:14px 0;font-size:19px;font-weight:700"><span>Order by your agent</span><span>$38.00</span></span>
 <span style="position:relative;display:flex;justify-content:space-between;padding:14px 8px;font-size:19px;font-weight:700;background:#FBE4E9;color:#8E1A35;border-radius:4px"><span>Retry</span>
-<span>$49.00</span><span style="position:absolute;left:0;right:0;top:50%;height:3px;background:#A8203F"></span></span>
+<span>$38.00</span><span style="position:absolute;left:0;right:0;top:50%;height:3px;background:#A8203F"></span></span>
 <span style="display:flex;justify-content:space-between;padding:14px 0;font-size:19px;font-weight:700;border-top:1px solid #E4E5E7"><span>Cloud hosting</span>
 <span>$12.00</span></span>
 </div>

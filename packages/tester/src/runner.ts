@@ -178,6 +178,16 @@ function keyAtProvider(effects: readonly ObservedEffect[]): KeyAtProvider {
   return keyed === 0 ? "none" : keyed === effects.length ? "all" : "some";
 }
 
+/** Whether the provider behind repeated writes has repeat protection, when the run can tell. */
+export type ProviderProtection = "none" | "has" | "unknown";
+
+function providerProtection(effects: readonly ObservedEffect[]): ProviderProtection {
+  if (effects.length === 0 || effects.some((e) => e.keyHonoured === undefined)) return "unknown";
+  if (effects.every((e) => e.keyHonoured === false)) return "none";
+  if (effects.some((e) => e.keyHonoured === true)) return "has";
+  return "unknown";
+}
+
 export interface ScenarioRun extends ScenarioOutcome {
   readonly id: ScenarioId;
   readonly name: string;
@@ -185,6 +195,8 @@ export interface ScenarioRun extends ScenarioOutcome {
   readonly repeated?: readonly RepeatedRequest[];
   /** For a duplicate: whether the repeated writes carried a repeat key at the provider. */
   readonly keyAtProvider?: KeyAtProvider;
+  /** For a duplicate: whether the provider has repeat protection, when the run can tell. */
+  readonly providerProtection?: ProviderProtection;
   /**
    * Every write this scenario made at an address the scan does not count (the observer's
    * `outside`), however many times. Any one of them makes the tool Unclear, unless a counted
@@ -462,6 +474,10 @@ function notRun(scenarios: readonly Scenario[], summary: string): ScenarioRun[] 
 
 export async function runHarness(options: HarnessOptions): Promise<HarnessResult> {
   const mode = options.mode ?? "direct";
+  // npx and uvx may download the server before it can answer: allow a longer first wait.
+  const initializeTimeoutMs =
+    options.initializeTimeoutMs ??
+    (isDownloadingLauncher(options.server.command) ? DOWNLOADER_INITIALIZE_TIMEOUT_MS : undefined);
   // Last line of defence: nothing that looks like a live provider key reaches the server.
   // One check over everything the server or the tool is given: the final environment, the start
   // command and its arguments (before the relay or the runtime wraps it), and the values the
@@ -536,9 +552,7 @@ export async function runHarness(options: HarnessOptions): Promise<HarnessResult
       budget,
       keyArgument: () => currentKeyArgument,
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
-      ...(options.initializeTimeoutMs === undefined
-        ? {}
-        : { initializeTimeoutMs: options.initializeTimeoutMs }),
+      ...(initializeTimeoutMs === undefined ? {} : { initializeTimeoutMs }),
     });
     live.push(client);
     book?.watch(client, launchMs);
@@ -590,7 +604,9 @@ export async function runHarness(options: HarnessOptions): Promise<HarnessResult
     return finish(
       [],
       [],
-      [`The server could not be started or did not answer: ${messageOf(error)}`],
+      [
+        `The server could not be started or did not answer: ${messageOf(error)}${downloaderHint(messageOf(error), options.server.command)}`,
+      ],
     );
   }
   await closeAll();
@@ -1164,7 +1180,11 @@ function withCounting(
     ...outcome,
     ...(sameKey !== undefined ? { sameKeyRepeat: sameKey } : {}),
     ...(outcome.duplicate && counted.length > 0
-      ? { repeated: groupRequests(counted), keyAtProvider: keyAtProvider(counted) }
+      ? {
+          repeated: groupRequests(counted),
+          keyAtProvider: keyAtProvider(counted),
+          providerProtection: providerProtection(counted),
+        }
       : {}),
     ...(sorted.unclear.length > 0 ? { outside: groupRequests(sorted.unclear) } : {}),
     ...(background.length > 0 ? { background: groupRequests(background) } : {}),
@@ -1312,6 +1332,25 @@ function checkFrom(
           : `One plain call showed up on the fake provider as ${first} separate writes. The harness counts ${first} writes as one action.`,
     },
   };
+}
+
+/** Start commands that fetch the server from a package registry the first time they run. */
+const DOWNLOADING_LAUNCHERS = new Set(["npx", "uvx"]);
+/** How long the first reply may take when the server is fetched from a registry. */
+export const DOWNLOADER_INITIALIZE_TIMEOUT_MS = 30_000;
+
+function launcherName(command: string): string {
+  return basename(command.replace(/\\/g, "/")).replace(/\.(cmd|exe|bat)$/i, "");
+}
+
+export function isDownloadingLauncher(command: string): boolean {
+  return DOWNLOADING_LAUNCHERS.has(launcherName(command));
+}
+
+/** Extra words for a "no reply" failure when the server is started by npx or uvx. */
+export function downloaderHint(message: string, command: string): string {
+  if (!isDownloadingLauncher(command) || !message.startsWith("no reply to ")) return "";
+  return ` The server may still be downloading, or unable to reach the package registry (behind an office proxy, for example). Proxy and certificate settings in your environment are passed to the server by default. If yours are under other names, copy them with --pass-env NAME, and run again.`;
 }
 
 function messageOf(error: unknown): string {

@@ -15,6 +15,7 @@ import {
   type KeyCarrier,
   LiveKeyRefusedError,
   type ProviderBinding,
+  proxyOmissionNotice,
   renderTextSummary,
   runHarness,
   type ServerEnv,
@@ -31,7 +32,23 @@ export const URL_NOT_YET =
 /** Exit code for an unexpected internal error. 1 is DUPLICATES, so it needs its own code. */
 export const EXIT_INTERNAL_ERROR = 4;
 
-export const UPLOAD_NOT_YET = "retrysafe: upload is not available yet. Nothing was uploaded.\n";
+export const UPLOAD_NOT_YET =
+  "retrysafe: --upload is not available in the command line tool. Nothing was uploaded. Use the GitHub Action for a signed upload and badge: set `upload: true` and the `id-token: write` permission. See https://retrysafe.com/docs#badge\n";
+
+/** How the tester starts the words for a plain call that left no effect on the fake provider. */
+const NO_EFFECT_REASON_START = "A plain call left no effect on the fake provider.";
+
+/**
+ * The two lines printed after an untestable result when no tool showed any effect: the server
+ * neither wrote to the state file nor was watched through a stand-in. Known providers are read
+ * from the tester, never written by hand.
+ */
+export function nothingObservedNotice(): string {
+  return (
+    "retrysafe: Nothing was observed: the server did not write to RetrySafe's state file and was not watched through a stand-in provider.\n" +
+    `retrysafe: Point it at a stand-in with --http-fake <provider> (known: ${Object.keys(ALL_HTTP_FAKE_PROFILES).join(", ")}) and --env. See https://retrysafe.com/docs#quick-start\n`
+  );
+}
 
 function write(stream: Writable, text: string): void {
   if (text !== "") stream.write(text);
@@ -148,6 +165,9 @@ export async function runTestCommand(argv: readonly string[], io: CliIo): Promis
   if (credentialNames.length > 0 && !pointedAtFake) {
     write(io.stderr, `retrysafe: ${credentialWarning(credentialNames)}\n`);
   }
+  if (checked.omittedProxyNames.length > 0) {
+    write(io.stderr, `retrysafe: ${proxyOmissionNotice(checked.omittedProxyNames)}\n`);
+  }
   if (checked.homeExposed) write(io.stderr, `retrysafe: ${KEEP_HOME_WARNING}\n`);
   if (args.upload) write(io.stderr, UPLOAD_NOT_YET);
 
@@ -204,6 +224,13 @@ export async function runTestCommand(argv: readonly string[], io: CliIo): Promis
     const report = buildReport(result);
     const files = writeReportFiles(report, resolve(cwd, args.out));
     write(io.stdout, renderTextSummary(report));
+    if (
+      report.verdict === "UNTESTABLE" &&
+      report.tools.length > 0 &&
+      report.tools.every((t) => t.verdictReason.startsWith(NO_EFFECT_REASON_START))
+    ) {
+      write(io.stdout, `\n${nothingObservedNotice()}`);
+    }
     write(io.stdout, `\nWrote ${files.json}\n      ${files.markdown}\n      ${files.badge}\n`);
     return exitCodeFor(report.verdict);
   } catch (error) {

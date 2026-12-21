@@ -1,6 +1,6 @@
 {
   "name": "@retrysafe/server-stripe",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "mcpName": "io.github.retrysafe/server-stripe",
   "description": "Hardened Stripe MCP server.",
   "keywords": [

@@ -1,7 +1,8 @@
 {
   "name": "@retrysafe/cli",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "The retrysafe command line: test, run and profile.",
+  "mcpName": "io.github.retrysafe/retrysafe",
   "keywords": [
     "mcp",
     "ai-agents",

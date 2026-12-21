@@ -1,6 +1,6 @@
 {
   "name": "@retrysafe/server-resend",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "mcpName": "io.github.retrysafe/server-resend",
   "description": "Hardened Resend MCP server.",
   "keywords": [

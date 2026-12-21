@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.retrysafe/retrysafe",
+  "title": "RetrySafe",
+  "description": "Records each MCP tool action before it goes out and never simply repeats one after a lost reply.",
+  "version": "0.1.1",
+  "websiteUrl": "https://retrysafe.com",
+  "repository": {
+    "url": "https://github.com/retrysafe/retrysafe",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@retrysafe/cli",
+      "version": "0.1.1",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "run"
+        },
+        {
+          "type": "positional",
+          "value": "--"
+        },
+        {
+          "type": "positional",
+          "valueHint": "server_command",
+          "description": "The command that starts the MCP server you want to wrap, for example: npx -y your-server",
+          "isRequired": true,
+          "isRepeated": true
+        }
+      ]
+    }
+  ]
+}

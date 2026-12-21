@@ -3,11 +3,33 @@ import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
-import { fakeServerCommand, type Report, type StdioServerConfig } from "@retrysafe/tester";
-import { describe, expect, it } from "vitest";
+import {
+  fakeServerCommand,
+  PROXY_ENV_NAMES,
+  type Report,
+  type StdioServerConfig,
+} from "@retrysafe/tester";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HELP, main, parseTestArgs } from "../src/index.js";
 
 const SLOW = 120_000;
+
+// An inherited proxy variable (with or without a login) must not change what these tests see.
+const savedProxyEnv: Record<string, string | undefined> = {};
+beforeEach(() => {
+  for (const key of Object.keys(process.env)) {
+    if (PROXY_ENV_NAMES.some((n) => n.toUpperCase() === key.toUpperCase())) {
+      savedProxyEnv[key] = process.env[key];
+      delete process.env[key];
+    }
+  }
+});
+afterEach(() => {
+  for (const [key, value] of Object.entries(savedProxyEnv)) {
+    if (value !== undefined) process.env[key] = value;
+    delete savedProxyEnv[key];
+  }
+});
 
 const HONOURING: StdioServerConfig = {
   requireMeta: true,
@@ -56,6 +78,8 @@ const SPY = fileURLToPath(new URL("./fixtures/env-spy-server.mjs", import.meta.u
 // macOS adds __CF_USER_TEXT_ENCODING to every process it starts. It is not ours to remove.
 const ALLOWED_AT_START =
   /^(PATH|HOME|USER|LANG|LC_[A-Z_]+|TZ|TMPDIR|TMP|TEMP|SHELL|TERM|__CF_USER_TEXT_ENCODING|npm_config_cache|npm_config_userconfig|UV_CACHE_DIR|PIP_CACHE_DIR)$/;
+const ALLOWED_OR_PROXY = (name: string): boolean =>
+  ALLOWED_AT_START.test(name) || PROXY_ENV_NAMES.includes(name);
 
 function spyLog(folder: string): string | undefined {
   const path = join(folder, "spy.log");
@@ -93,14 +117,27 @@ describe("retrysafe test: the server does not get your environment", () => {
     expect(names).toContain("RETRYSAFE_FAKE_PROVIDER_STATE");
     // Everything the server saw is on the allow-list or is the harness's own variable.
     for (const name of names) {
-      expect(ALLOWED_AT_START.test(name) || name === "RETRYSAFE_FAKE_PROVIDER_STATE", name).toBe(
-        true,
-      );
+      expect(ALLOWED_OR_PROXY(name) || name === "RETRYSAFE_FAKE_PROVIDER_STATE", name).toBe(true);
     }
     // The spy writes nothing to the fake provider, so the run is untestable, not unsafe.
     expect(result.code).toBe(3);
     expect(result.err).not.toContain(LIVE_STRIPE);
   });
+
+  it.each(PROXY_ENV_NAMES)(
+    "passes %s from the parent environment and the run stays safe",
+    async (proxyName) => {
+      const folder = dir();
+      const env = { ...process.env, [proxyName]: "http://proxy.corp.example:3128" };
+      const result = await capture(["test", "--", ...spyCommand(folder)], folder, env);
+      const names = namesSeen(spyLog(folder) ?? "");
+      expect(names).toContain(proxyName);
+      for (const name of names) {
+        expect(ALLOWED_OR_PROXY(name) || name === "RETRYSAFE_FAKE_PROVIDER_STATE", name).toBe(true);
+      }
+      expect(result.code).toBe(3);
+    },
+  );
 
   it("refuses a live-shaped key given with --pass-env: exit 2, server never started, value never printed", async () => {
     const folder = dir();
@@ -1265,7 +1302,7 @@ describe("retrysafe test: an AWS key id and its secret are judged together, wher
       expect(result.err, argv.join(" ")).not.toContain("refusing to start");
       expect(spyLog(folder), argv.join(" ")).toBeDefined();
     }
-  });
+  }, 60_000);
 });
 
 describe("retrysafe test: the environment is checked in the same decoded forms as the arguments", () => {

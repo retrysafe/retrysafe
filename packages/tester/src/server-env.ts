@@ -37,6 +37,57 @@ export const ALLOWED_ENV_NAMES: readonly string[] = [
   "SHELL",
   "TERM",
 ];
+/**
+ * Proxy and certificate settings, passed on by default when they are set. Behind an office proxy,
+ * an inner `npx` or `uvx` cannot reach the package registry without them. They hold addresses and
+ * file paths, not provider keys. A proxy address may carry a login (`user:pass@host`); such a
+ * value is NOT passed by default (see `carriesLogin`). The user can pass it with `--pass-env NAME`.
+ * The live-key check reads every value like any other. A value of a live key shape
+ * is refused, and the message names the variable and says it was passed on by default.
+ * Names are matched exactly, and on Windows without regard to case.
+ */
+export const PROXY_ENV_NAMES: readonly string[] = [
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
+  "REQUESTS_CA_BUNDLE",
+  "CURL_CA_BUNDLE",
+  "npm_config_proxy",
+  "npm_config_https_proxy",
+  "npm_config_noproxy",
+  "npm_config_cafile",
+  "NPM_CONFIG_PROXY",
+  "NPM_CONFIG_HTTPS_PROXY",
+  "NPM_CONFIG_NOPROXY",
+  "NPM_CONFIG_CAFILE",
+];
+
+/**
+ * Does this proxy setting hold a user name or password (`http://user:pass@host`, `user@host`)?
+ * Only proxy address variables are asked: NO_PROXY is a list of hosts, and certificate settings
+ * are file paths.
+ */
+export function carriesLogin(name: string, value: string): boolean {
+  if (!/proxy/i.test(name) || /no_?proxy/i.test(name)) return false;
+  const rest = value.replace(/^\s*[A-Za-z][A-Za-z0-9+.-]*:\/\//, "");
+  const authority = rest.split(/[/?#]/, 1)[0] ?? "";
+  return authority.includes("@");
+}
+
+/** One plain line for a proxy setting left out because it carries a login. Never holds the value. */
+export function proxyOmissionNotice(names: readonly string[]): string {
+  const list = names.join(", ");
+  return `${list} ${names.length === 1 ? "was" : "were"} not passed because ${names.length === 1 ? "it contains" : "they contain"} a user name or password; use --pass-env ${names.join(" --pass-env ")} to pass ${names.length === 1 ? "it" : "them"}.`;
+}
+
 /** Every variable whose name starts with this is allowed too (LC_ALL, LC_CTYPE, ...). */
 export const ALLOWED_ENV_PREFIX = "LC_";
 /** Added to the allow-list on Windows only. */
@@ -441,6 +492,11 @@ export function findLiveKeyInCommand(
   return findLiveKeyIn({ command, args });
 }
 
+function isProxyVariable(name: string): boolean {
+  const upper = name.toUpperCase();
+  return PROXY_ENV_NAMES.some((known) => known.toUpperCase() === upper);
+}
+
 function withArticle(kind: string): string {
   return /^[aeiou]/i.test(kind) ? `an ${kind}` : `a ${kind}`;
 }
@@ -465,11 +521,14 @@ export function liveKeyMessage(finding: LiveKeyFinding): string {
       : finding.argument === undefined
         ? `The variable ${finding.variable}`
         : `Word ${finding.argument.position} of the server command (the command itself is word 1)${finding.argument.flag === undefined ? "" : `, the value of ${finding.argument.flag},`}`;
+  const proxyNote = isProxyVariable(finding.variable)
+    ? ` ${finding.variable} is a proxy or certificate setting that retrysafe test passes to the server by default, and a proxy address with a login in it is read like any other value. Take the key out of it (or unset ${finding.variable} for this run) and run again.`
+    : "";
   const note = finding.note === undefined ? "" : ` ${finding.note}`;
   if (finding.noTestTokens === true) {
-    return `refusing to start the server. ${where} holds what looks like ${withArticle(finding.kind)}. This provider has no test tokens, so any token of this shape is live, and retrysafe test only runs against fakes and sandboxes. Point the server at the fake provider (--http-fake) and run again without the token.`;
+    return `refusing to start the server. ${where} holds what looks like ${withArticle(finding.kind)}. This provider has no test tokens, so any token of this shape is live, and retrysafe test only runs against fakes and sandboxes. Point the server at the fake provider (--http-fake) and run again without the token.${proxyNote}`;
   }
-  return `refusing to start the server. ${where} holds what looks like ${withArticle(finding.kind)}.${note} retrysafe test only runs against fakes and sandboxes, so it will not pass that to the server. Use a test key, or point the server at the fake provider, and run again.`;
+  return `refusing to start the server. ${where} holds what looks like ${withArticle(finding.kind)}.${note} retrysafe test only runs against fakes and sandboxes, so it will not pass that to the server. Use a test key, or point the server at the fake provider, and run again.${proxyNote}`;
 }
 
 /** A live-looking key was found in the environment the server would get. */
@@ -535,6 +594,8 @@ export interface ServerEnv {
   readonly credentialNames: readonly string[];
   /** Names in `env` the tool copied or set itself, not the user on purpose (see `LiveKeyInputs`). */
   readonly folderVariables: readonly string[];
+  /** Proxy settings left out because the value carries a user name or password. Names only. */
+  readonly omittedProxyNames: readonly string[];
   /** True when the server can see the user's real home folder (`--keep-home`, or HOME passed on purpose). */
   readonly homeExposed: boolean;
 }
@@ -607,6 +668,18 @@ export function buildServerEnv(input: ServerEnvInput): ServerEnv {
     const key = fold(name);
     if (allowed.has(key) || key.startsWith(ALLOWED_ENV_PREFIX)) env[name] = value;
   }
+  const proxyNames = new Set(PROXY_ENV_NAMES.map(fold));
+  const omittedProxyNames: string[] = [];
+  // Left out of the server's environment, but still read by the live-key check below.
+  const leftOut: Record<string, string> = {};
+  const passByName = new Set(input.pass ?? []);
+  for (const [name, value] of Object.entries(input.parent)) {
+    if (value === undefined || value === "" || !proxyNames.has(fold(name))) continue;
+    if (carriesLogin(name, value) && !passByName.has(name)) {
+      omittedProxyNames.push(name);
+      leftOut[name] = value;
+    } else env[name] = value;
+  }
   if (input.home.kind === "empty") {
     const dir = input.home.dir;
     env.HOME = dir;
@@ -645,7 +718,7 @@ export function buildServerEnv(input: ServerEnvInput): ServerEnv {
   // command and the tool arguments together, so an AWS key id in one and its secret in another
   // is still seen.
   const finding = findLiveKeyIn({
-    env,
+    env: { ...leftOut, ...env },
     folderVariables,
     ...(input.command === undefined ? {} : { command: input.command, args: input.args ?? [] }),
     ...(input.toolArgs === undefined ? {} : { toolArgs: input.toolArgs }),
@@ -663,6 +736,7 @@ export function buildServerEnv(input: ServerEnvInput): ServerEnv {
       (name) => CREDENTIAL_NAME.test(name) || CREDENTIAL_FILE_NAME.test(name),
     ),
     folderVariables: [...folderVariables].sort(),
+    omittedProxyNames: omittedProxyNames.sort(),
     homeExposed: keepHome || passedOnPurpose,
   };
 }

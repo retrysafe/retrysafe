@@ -122,6 +122,8 @@ export interface HttpFakeEffect {
   readonly host?: string | null;
   /** The name of the profile that answered it (`generic` when the provider has none of its own). */
   readonly profile?: string;
+  /** Whether the profile has repeat protection (absent for the generic profile: not known). */
+  readonly keyHonoured?: boolean;
   /** For a GraphQL mutation: its root fields, comma separated, so that two mutations are told apart. */
   readonly fields?: string;
 }
@@ -912,6 +914,9 @@ export class HttpFakeProvider {
       committedAtMs: nowMs,
       host: hostOf(request),
       profile: this.profile.name,
+      ...(this.profile.name === "generic"
+        ? {}
+        : { keyHonoured: this.profile.idempotency !== undefined }),
       ...(fields === "" ? {} : { fields }),
     };
     if (this.#keepText) {
@@ -1086,6 +1091,7 @@ function recordedId(e: HttpFakeEffect): string {
 function observed(e: HttpFakeEffect, tool: string, unmodelled = false): ObservedEffect {
   return {
     ...(unmodelled ? { keyUnmodelled: true } : {}),
+    ...(e.keyHonoured === undefined ? {} : { keyHonoured: e.keyHonoured }),
     id: e.id,
     operation: tool,
     idempotencyKey: e.idempotencyKey,

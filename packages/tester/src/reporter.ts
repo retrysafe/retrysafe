@@ -558,13 +558,20 @@ function toolVerdict(tool: ToolRun): { verdict: Verdict; reason: string } {
 const CAUSE_NO_KEY = "The tool takes no key, so the server had nothing to pass to the provider.";
 const CAUSE_NOT_PASSED = "The tool takes a key, but the server did not pass it to the provider.";
 const CAUSE_PASSED = "The key was passed to the provider and the action still repeated.";
+const CAUSE_PASSED_NO_PROTECTION =
+  "The key was passed to the provider, but the provider has no repeat protection.";
 const CAUSE_META_ONLY =
   "It repeated only when the key was sent in the request's metadata field, which this server does not pass on. Sent as the tool's own key argument, it reached the provider.";
 
 /** The plain cause of a tool's repeat, from whether the key reached the provider. */
 function repeatCause(tool: ToolRun): string {
   const repeats = tool.scenarios.filter((s) => s.duplicate && s.keyAtProvider !== undefined);
-  if (repeats.some((s) => s.keyAtProvider !== "none")) return CAUSE_PASSED;
+  const passed = repeats.filter((s) => s.keyAtProvider !== "none");
+  if (passed.length > 0) {
+    return passed.every((s) => s.providerProtection === "none")
+      ? CAUSE_PASSED_NO_PROTECTION
+      : CAUSE_PASSED;
+  }
   if (tool.keyCarrier.kind === "none") return CAUSE_NO_KEY;
   if (repeats.length > 0 && repeats.every((s) => s.id === "I")) return CAUSE_META_ONLY;
   return CAUSE_NOT_PASSED;

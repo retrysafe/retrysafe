@@ -78,7 +78,8 @@ Usage:
 
       The harness sees what the fake provider shows, so the server has to write its effects to
       the file named in RETRYSAFE_FAKE_PROVIDER_STATE, or be pointed at the web-API fake
-      (--http-fake). A server that does neither comes back untestable.
+      (--http-fake). A server that does neither comes back untestable. See
+      https://retrysafe.com/docs#quick-start
 
       --tool <name>             Test only this tool (default: every tool that changes something)
       --args <json>             Arguments for --tool, e.g. '{"amount": 500, "currency": "usd"}'
@@ -142,7 +143,9 @@ Usage:
                                 format. Repeatable. The carrier works as for retrysafe run;
                                 without it, a profile whose key carrier is a tool argument
                                 names that argument. The profile is validated first.
-      --upload                  Not available yet
+      --upload                  Not available here. Use the GitHub Action for a signed upload and
+                                badge: set "upload: true" and the "id-token: write" permission.
+                                See https://retrysafe.com/docs#badge
 
   retrysafe test <url>
       Not available yet.
@@ -470,10 +473,19 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
       env: withoutTeamKey(io.env ?? process.env),
     });
   } catch (error) {
+    const code = (error as { code?: unknown } | null)?.code;
+    const unwritable =
+      code === "EACCES" || code === "ENOENT" || code === "EROFS" || code === "EPERM";
     write(
       io.stderr,
       `retrysafe: ${error instanceof LedgerLockedError ? error.message : error instanceof Error ? error.message : String(error)}\n`,
     );
+    if (unwritable) {
+      write(
+        io.stderr,
+        "retrysafe: the ledger folder could not be created or written. Give the run a writable folder with --ledger <file>, or set XDG_STATE_HOME or HOME to one.\n",
+      );
+    }
     return 1;
   }
   if (proxy.recovered.length > 0) {
@@ -488,6 +500,14 @@ async function run(argv: readonly string[], io: CliIo): Promise<number> {
   process.once("SIGTERM", stop);
   try {
     const exit = await proxy.done;
+    // A silent exit is a bug: say why the run ended whenever the server did not end cleanly.
+    if (exit.signal !== null) {
+      write(io.stderr, `retrysafe: the server was ended by signal ${exit.signal}.\n`);
+    } else if (exit.exitCode === null) {
+      write(io.stderr, "retrysafe: the server ended without an exit code.\n");
+    } else if (exit.exitCode !== 0) {
+      write(io.stderr, `retrysafe: the server exited with code ${exit.exitCode}.\n`);
+    }
     return exit.exitCode ?? 1;
   } finally {
     process.off("SIGINT", stop);

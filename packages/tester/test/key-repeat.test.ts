@@ -149,3 +149,27 @@ describe("KEY-REPEAT-U3: which repeats are split out", () => {
     ).toBeUndefined();
   });
 });
+
+describe("KEY-REPEAT-U4: the observer says whether the provider has repeat protection", () => {
+  it("a profile with idempotency rules is honoured, one without is not, the generic one is not known", async () => {
+    const sent = async (profile: typeof STRIPE_PROFILE) => {
+      const fake = new HttpFakeProvider({ profile });
+      const url = await fake.listen();
+      try {
+        await fetch(`${url}/v1/charges`, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-wrong-name": "k1" },
+          body: "{}",
+        });
+        return await new HttpFakeObserver(() => fake.effects()).recorded();
+      } finally {
+        await fake.close();
+      }
+    };
+    const { idempotency: _dropped, ...rest } = STRIPE_PROFILE;
+    const plain: typeof STRIPE_PROFILE = { ...rest, name: "plain" } as typeof STRIPE_PROFILE;
+    expect((await sent(STRIPE_PROFILE))[0]?.keyHonoured).toBe(true);
+    expect((await sent(GENERIC_PROFILE))[0]?.keyHonoured).toBeUndefined();
+    expect((await sent(plain))[0]?.keyHonoured).toBe(false);
+  });
+});

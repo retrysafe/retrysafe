@@ -15,21 +15,21 @@ jobs:
   retrysafe:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - run: npm ci && npm run build
 
       - name: Check my server for duplicate actions
-        uses: retrysafe/retrysafe/action@main
+        uses: retrysafe/retrysafe/action@v0.1.1
         with:
           command: node build/server.js
           tool: create_refund
           args: '{"charge": "ch_test_1", "amount": 500}'
 ```
 
-`retrysafe/retrysafe/action@main` follows the main branch. To pin the action itself, use a commit id in place of `main`.
+`retrysafe/retrysafe/action@v0.1.1` is the 0.1.1 release. To pin the action itself even harder, use a commit id in place of `v0.1.1`.
 
 The action finishes in four steps:
 
@@ -84,7 +84,7 @@ jobs:
       id-token: write   # lets this job ask GitHub for an identity token
     steps:
       # ... checkout and build as above ...
-      - uses: retrysafe/retrysafe/action@main
+      - uses: retrysafe/retrysafe/action@v0.1.1
         with:
           command: node build/server.js
           upload: true
@@ -106,7 +106,7 @@ A maintainer who controls the repository can still upload any result for their o
 Nothing is sent unless you set `history-upload: true` and pass a team key. It is for teams with hosted history; the test and the runtime protect your actions without it.
 
 ```yaml
-      - uses: retrysafe/retrysafe/action@main
+      - uses: retrysafe/retrysafe/action@v0.1.1
         with:
           command: node build/server.js
           cli-path: .retrysafe/packages/cli/dist/bin.js
@@ -139,7 +139,7 @@ The report folder is uploaded in every case, so you can read why a step failed. 
 
 ## What environment your server gets
 
-Your server does not get the job's environment. It gets `PATH`, `USER`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, `TMP`, `TEMP`, `SHELL` and `TERM`, the variables the harness sets, and what you list in `env` and `pass-env`.
+Your server does not get the job's environment. It gets `PATH`, `USER`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, `TMP`, `TEMP`, `SHELL` and `TERM`, the variables the harness sets, your runner's proxy and certificate settings when set (`HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS` and the like, so `npx` and `uvx` can reach the registry), and what you list in `env` and `pass-env`.
 
 It does not get the runner's home folder either. `HOME` is a fresh empty folder, deleted after the run, because credential files live there (`~/.aws/credentials`, `~/.kube/config`, `~/.npmrc`, `~/.config/gh`, `~/.docker/config.json`). `npm_config_cache`, `UV_CACHE_DIR` and `PIP_CACHE_DIR` tell `npx`, `uvx` and `pip` where the runner's package caches are, and nothing else is passed: your `.npmrc` is never read. If your server needs a folder that normally lives in the home folder (pyenv, rbenv, asdf, uv, Volta), pass it on purpose with `pass-env`. The action has no input for the real home folder. It is not a sandbox: a server that looks the home folder up by another route can still find it.
 
@@ -154,7 +154,7 @@ The server runs in the job's working folder. A `.env` file there is not hidden: 
 To test RetrySafe itself, or a fork, build the command line in the job and pass its path:
 
 ```yaml
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile && pnpm build
 
       - uses: ./action

@@ -44,6 +44,11 @@ export interface ObservedEffect {
    * and ignores it, so the scan cannot tell what the real service would do with the same key.
    */
   readonly keyUnmodelled?: boolean;
+  /**
+   * Whether the provider that recorded this write has repeat protection: true when it honours a
+   * repeat key, false when it is known to have none. Absent when the observer cannot tell.
+   */
+  readonly keyHonoured?: boolean;
   /** When the provider committed it (Date.now), for telling which tool call it belongs to. */
   readonly atMs?: number;
   /**
@@ -129,6 +134,7 @@ export class StateFileObserver implements EffectObserver {
           id: effect.id,
           operation: effect.operation,
           idempotencyKey: effect.idempotencyKey,
+          ...(effect.honoursKey === undefined ? {} : { keyHonoured: effect.honoursKey }),
         })),
     );
   }

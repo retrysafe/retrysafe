@@ -1,5 +1,13 @@
 # What RetrySafe does not promise
 
+## In five points
+
+1. A test result covers only the cases we ran and the tools we tested. It is not a promise about every way a reply can be lost.
+2. The test and the scan run against a stand-in provider, not the real one, so a real provider may act differently.
+3. When RetrySafe cannot tell whether an action happened, it says so and stops. "Unclear" is not a pass, and a person has to check with the provider.
+4. It relies on an honest server and a client that keeps the same ID for the same action. A server that lies about its key, or an agent that picks a new ID, can still get a repeat through.
+5. The free test command keeps credentials away but is not a sandbox, and the badge shows which repository uploaded a report, not that the test was run honestly.
+
 ## The short version
 
 RetrySafe makes an agent's retries safer. It does not make them perfect. These are the things it does not promise.

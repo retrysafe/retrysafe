@@ -905,3 +905,31 @@ describe("NOFALSE and EVIDENCE in the report", () => {
     expect(report.tools[0]?.evidence?.[0]?.path).toBe("/v1/a?b?c");
   });
 });
+
+describe("repeat cause by provider protection", () => {
+  const causeFor = (protection: ScenarioRun["providerProtection"]): string | undefined => {
+    const scenarios = DUPLICATING_SCENARIOS.map((s) =>
+      s.duplicate
+        ? {
+            ...s,
+            keyAtProvider: "all" as const,
+            ...(protection === undefined ? {} : { providerProtection: protection }),
+          }
+        : s,
+    );
+    return buildReport(result([tool("create_charge", scenarios)])).tools[0]?.repeatCause;
+  };
+
+  it("a key passed to a provider known to have none: no repeat protection", () => {
+    expect(causeFor("none")).toBe(
+      "The key was passed to the provider, but the provider has no repeat protection.",
+    );
+  });
+
+  it("a key passed to a provider that has protection, or one not known: the original cause", () => {
+    const passed = "The key was passed to the provider and the action still repeated.";
+    expect(causeFor("has")).toBe(passed);
+    expect(causeFor("unknown")).toBe(passed);
+    expect(causeFor(undefined)).toBe(passed);
+  });
+});

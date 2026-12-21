@@ -2,6 +2,8 @@
 
 Never blindly retry a state-changing agent action. Know whether it happened first.
 
+[![RetrySafe MCP server – quality and maintenance score on Glama](https://glama.ai/mcp/servers/retrysafe/retrysafe/badges/score.svg)](https://glama.ai/mcp/servers/retrysafe/retrysafe)
+
 > **Early release (0.1.0).** Expect rough edges. [docs/limits.md](docs/limits.md) says plainly what it does not cover.
 
 ## The problem
@@ -93,6 +95,7 @@ Your server does not get your shell's environment. A provider key exported in yo
 
 - `PATH`, `USER`, `LANG`, `LC_*`, `TZ`, `TMPDIR`, `TMP`, `TEMP`, `SHELL` and `TERM` (on Windows also `SYSTEMROOT`, `COMSPEC`, `PATHEXT` and `WINDIR`);
 - an empty home folder (see below);
+- your proxy and certificate settings, when set, so that an `npx` or `uvx` start can still reach the package registry behind an office proxy: `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY`, `ALL_PROXY` (and the lower-case forms), `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE`, and `npm_config_proxy`, `npm_config_https_proxy`, `npm_config_noproxy`, `npm_config_cafile`. A proxy address with a login in it is passed on, and it goes through the same live-key check as every other value. If a variable under another name is needed, copy it with `--pass-env`. When the start command is `npx` or `uvx` and the server does not answer, the report says the server may still be downloading or unable to reach the registry, and names `--pass-env`. The first wait for those two commands is 30 seconds;
 - the variables the harness sets itself, such as `RETRYSAFE_FAKE_PROVIDER_STATE`;
 - what you add on purpose with `--env` and `--pass-env`.
 

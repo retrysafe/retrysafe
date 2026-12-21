@@ -102,6 +102,9 @@ export const CAUSE_NOT_PASSED =
   "The tool takes a key, but the server did not pass it to the provider.";
 export const CAUSE_PASSED = "The key was passed to the provider and the action still repeated.";
 
+export const CAUSE_PASSED_NO_PROTECTION =
+  "The key was passed to the provider, but the provider has no repeat protection.";
+
 const KEEP_IN_SERVER =
   "keep the answer in the server: store the key with the result, and return the stored result on a repeat.";
 
@@ -110,7 +113,9 @@ export const CAUSE_ADVICE: Readonly<Record<string, string>> = {
   [CAUSE_NO_KEY]: `The tool takes no key. Add a key argument, and pass it to the provider if the provider documents one. If it does not, ${KEEP_IN_SERVER}`,
   [CAUSE_NOT_PASSED]:
     "The tool takes a key, but the server did not pass it on. Pass the key the tool already takes on to the provider.",
-  [CAUSE_PASSED]: `The key was passed and the action still repeated, so the provider did not stop the repeat. Check that the server sends the key under the name the provider documents. If the provider documents none, ${KEEP_IN_SERVER}`,
+  [CAUSE_PASSED]:
+    "The key was passed and the action still repeated, even though the provider has repeat protection. So the key did not arrive under the name the provider documents. Check that the server sends the key under that name.",
+  [CAUSE_PASSED_NO_PROTECTION]: `The key reached the provider, but the provider has no repeat protection, so it cannot stop a repeat. The fix is to ${KEEP_IN_SERVER}`,
 };
 
 /** Advice for a repeat whose cause the report does not record (a report from before causes were written). */
@@ -122,7 +127,9 @@ const CAUSE_SUMMARY: Readonly<Record<string, string>> = {
   [CAUSE_NOT_PASSED]:
     "The tools that repeat take a key, but the server does not pass it on to the provider. The fix is usually small: pass it on.",
   [CAUSE_PASSED]:
-    "The key already reaches the provider, so the fix is to send it under the name the provider documents, or to keep the answer in the server.",
+    "The key reaches the provider and the action still repeats, so the key is not arriving under the name the provider documents. The fix is to send it under that name.",
+  [CAUSE_PASSED_NO_PROTECTION]:
+    "The key reaches the provider, but the provider has no repeat protection, so the fix is to keep the answer in the server: store the key with the result, and return the stored result on a repeat.",
 };
 
 /** The tools that repeated, grouped by cause, in table order. `cause` is undefined when the report records none. */
@@ -574,7 +581,9 @@ export function renderToolTable(report: StoredReport): string {
 </div>`;
 }
 
-/** The "Reproduce this" panel: the command, and what comes after the two dashes. */
+/** The start of every reproduce command: after the two dashes comes the server's start command. */
+export const REPRODUCE_TEST = "npx -y @retrysafe/cli test --";
+
 /** What a test is pointed at, for the command that reproduces it. */
 export type ReproduceTarget =
   | { source: "npm"; name: string; version: string }
@@ -587,7 +596,7 @@ export type ReproduceTarget =
  * PyPI package with `uvx`, a GitHub release with `npx -y github:owner/repo#tag`.
  */
 export function reproduceCommand(target: ReproduceTarget): string {
-  const test = "npx -y @retrysafe/cli test --";
+  const test = REPRODUCE_TEST;
   switch (target.source) {
     case "npm":
       return `${test} npx -y ${target.name}@${target.version}`;
@@ -596,6 +605,28 @@ export function reproduceCommand(target: ReproduceTarget): string {
     case "github":
       return `${test} npx -y github:${target.repo}#${target.tag}`;
   }
+}
+
+/**
+ * A signed run from a repository: the repository its signed token named, when this page is one.
+ * A Run by RetrySafe page and an unverified upload give null.
+ */
+export function signedRunRepository(verification: VerificationInfo): string | null {
+  if (verification.runByRetrySafe === true || !verification.verified) return null;
+  const repo = verification.repository;
+  return repo && GITHUB_REPO.test(repo) ? repo : null;
+}
+
+const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
+
+/**
+ * The hint under a signed run's command. The run keeps only the program's name, never its
+ * arguments, so the page cannot rebuild the start command, and it never guesses a package name
+ * from the repository's name: it points at a checkout of the repository instead.
+ */
+export function signedRunReproduceHint(repo: string): string {
+  const safe = escapeHtml(repo);
+  return `Run it from a checkout of <a href="https://github.com/${safe}" rel="noopener noreferrer nofollow">${safe}</a>, with that repository's own start command after <code>--</code>. The signed run does not record the full command, so this page does not guess one.`;
 }
 
 export const REPRODUCE_HINT_HTML =
@@ -625,11 +656,15 @@ export function renderReportPage(data: PageData): string {
   const slug = report.server.slug;
   const verdict = VERDICT_COPY[report.result] ?? VERDICT_COPY.UNTESTABLE;
   const title = `${displayName} ${report.server.version}: ${verdict.headline} | RetrySafe`;
-  const reproduce = reproduceCommand({
-    source: "npm",
-    name: slug,
-    version: report.server.version,
-  });
+  const signedRepo = signedRunRepository(verification);
+  const reproduce = signedRepo
+    ? `${REPRODUCE_TEST} <the repository's start command>`
+    : reproduceCommand({
+        source: "npm",
+        name: slug,
+        version: report.server.version,
+      });
+  const reproduceHint = signedRepo ? signedRunReproduceHint(signedRepo) : REPRODUCE_HINT_HTML;
   const modeText =
     report.mode === "through-runtime"
       ? "With the RetrySafe runtime in front of the server"
@@ -705,7 +740,7 @@ ${repoLink}
 <div class="rp-sum">
 ${summaryBlock(report)}
 </div>
-${renderReproduce(reproduce)}
+${renderReproduce(reproduce, reproduceHint)}
 </div>
 </div>
 

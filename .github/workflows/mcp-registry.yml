@@ -1,0 +1,82 @@
+name: Publish to MCP Registry
+
+# Lists the RetrySafe server in the official MCP Registry. This workflow never publishes to npm:
+# npm releases go by staged publishing, approved by hand on npmjs.com. The registry entry needs
+# the npm package to exist first, so the wait step below stops with an error if the version named
+# in server.json is not on npm yet.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # for the GitHub OIDC login to the registry
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+      # From registry_1.8.1_checksums.txt in the official release, for mcp-publisher_linux_amd64.tar.gz.
+      MCP_PUBLISHER_SHA256: a06c9096dcb9727c13555b6be26c7effa707b01f06a4c561ba7a3635443cf2cc
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum --check -
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          rm -f "$archive" "$archive.sigstore.json"
+
+      - name: Wait for the npm versions named in server.json
+        timeout-minutes: 10
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs'
+          import { setTimeout as sleep } from 'node:timers/promises'
+
+          const { packages = [] } = JSON.parse(readFileSync('server.json', 'utf8'))
+          const npm = 'https://registry.npmjs.org'
+          for (const { registryType, identifier, version } of packages) {
+            if (registryType !== 'npm') continue
+            if (!identifier || !version) throw Error('server.json: missing npm package name or version')
+            const url = npm + '/' + encodeURIComponent(identifier) + '/' + encodeURIComponent(version)
+            console.log('Checking', url)
+            while (true) {
+              const res = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) })
+              if (res.status === 404) {
+                await res.body.cancel()
+                console.log(identifier + '@' + version + ' is not on npm yet; waiting')
+                await sleep(15000)
+                continue
+              }
+              if (!res.ok) throw Error('npm returned HTTP ' + res.status)
+              const meta = await res.json()
+              if (meta.name !== identifier || meta.version !== version) throw Error('Expected an exact npm release')
+              if (meta.mcpName !== undefined) console.log('mcpName on npm:', meta.mcpName)
+              break
+            }
+          }
+          JS
+
+      - name: Authenticate to MCP Registry
+        run: ./mcp-publisher login github-oidc
+
+      - name: Publish server to MCP Registry
+        run: ./mcp-publisher publish
