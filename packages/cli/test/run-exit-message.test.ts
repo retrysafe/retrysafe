@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { chmodSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -61,13 +61,16 @@ describe("the demo server answers an older client in the client's revision", () 
 });
 
 describe("run says what to do when the ledger folder is not writable", () => {
-  it("names --ledger", async () => {
+  // Root may write to a read-only folder, so there is nothing to see under root.
+  // Do not use a path under /proc: on Linux, Node's recursive mkdir there never returns.
+  it.skipIf(process.getuid?.() === 0)("names --ledger", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "retrysafe-ro-"));
+    chmodSync(cwd, 0o500);
     const err = new PassThrough();
     const text: string[] = [];
     err.on("data", (d: Buffer) => text.push(String(d)));
     const code = await main(
-      ["run", "--ledger", "/proc/nope/ledger.db", "--", process.execPath, "-e", ""],
+      ["run", "--ledger", join(cwd, "nope", "ledger.db"), "--", process.execPath, "-e", ""],
       { stdin: new PassThrough(), stdout: new PassThrough(), stderr: err, cwd, env: process.env },
     );
     expect(code).toBe(1);

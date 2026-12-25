@@ -20,14 +20,20 @@ const alias = {
 // takes this variable out again, so what it installs is checked against the packed copy.
 const env = { RETRYSAFE_PROFILES_DIR: fileURLToPath(new URL("./profiles", import.meta.url)) };
 
+// A test or hook that waits for ever fails, and the report names its file. A loop that never yields
+// cannot be stopped from here: the job's timeout-minutes in the workflow ends that one.
+const limits = { testTimeout: 60_000, hookTimeout: 60_000 };
+
 export default defineConfig({
   test: {
+    teardownTimeout: 30_000,
     projects: [
       {
         resolve: { alias },
         test: {
           name: "unit",
           env,
+          ...limits,
           include: ["packages/**/test/**/*.test.ts", "apps/**/test/**/*.test.ts"],
           exclude: ["**/node_modules/**", "**/dist/**"],
         },
@@ -38,6 +44,7 @@ export default defineConfig({
           // Spec section 11.1 acceptance tests live here, one named test each.
           name: "acceptance",
           env,
+          ...limits,
           include: ["tests/acceptance/**/*.test.ts"],
           exclude: ["**/node_modules/**", "**/dist/**"],
         },

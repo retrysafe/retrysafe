@@ -17,6 +17,7 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       MCP_PUBLISHER_VERSION: v1.8.1
       # From registry_1.8.1_checksums.txt in the official release, for mcp-publisher_linux_amd64.tar.gz.
