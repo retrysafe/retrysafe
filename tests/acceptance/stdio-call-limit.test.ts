@@ -255,11 +255,14 @@ describe("the stdio runtime's call time limit: an idle limit that a question pau
   for (const version of VERSIONS) {
     for (const question of QUESTIONS) {
       it(`SL-1 ${version}: a ${question} question answered after longer than the idle limit: the call is not uncertain, one charge, the client gets "charged"`, async () => {
+        // Wide margins: on a busy two-core CI runner, 200 ms of idle limit was once not enough for
+        // the server to send its question or to reply after the answer (public CI, 27 December).
+        // The answer still comes well after the idle limit, which is what this test is about.
         const rig = await startRig("ask", {
           version,
           question,
-          answerAfterMs: 600,
-          callTimeoutMs: 200,
+          answerAfterMs: 2_500,
+          callTimeoutMs: 1_000,
         });
         const reply = await rig.client.call("OP-ASK");
         expect(answerOf(reply)).toBeUndefined();
